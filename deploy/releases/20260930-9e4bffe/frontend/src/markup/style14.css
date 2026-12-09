@@ -1,0 +1,215 @@
+* {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            background: linear-gradient(135deg, #0c0c0c 0%, #1a1a1a 50%, #2d2d2d 100%);
+            height: 100vh; height: 100dvh;
+            overflow: hidden;
+            font-family: 'Segoe UI', system-ui, sans-serif;
+            padding-top: env(safe-area-inset-top);
+            padding-bottom: env(safe-area-inset-bottom);
+            padding-left: env(safe-area-inset-left);
+            padding-right: env(safe-area-inset-right);
+        }
+
+        .panoramic-wrapper {
+            width: 100%;
+            height: 100%;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .scroll-container {
+            scroll-snap-type: x mandatory;
+            -webkit-overflow-scrolling: touch;
+            display: flex;
+            height: 100%;
+            overflow-x: auto;
+            overflow-y: hidden;
+            scroll-behavior: smooth;
+            -webkit-overflow-scrolling: touch;
+            scrollbar-width: none; /* Firefox */
+            cursor: grab;
+        }
+
+        .scroll-container::-webkit-scrollbar {
+            display: none; /* Chrome/Safari */
+        }
+
+        .scroll-container:active {
+            cursor: grabbing;
+        }
+
+        .photo-strip {
+            display: flex;
+            align-items: center;
+            padding: 0 4rem;
+            gap: 3rem;
+            height: 100%;
+        }
+
+        .panoramic-item {
+            flex-shrink: 0;
+            height: 80%;
+            width: auto;
+            position: relative;
+            transition: all 0.4s cubic-bezier(0.25, 0.46, 0.45, 0.94);
+            transform-origin: center center;
+        }
+
+        .panoramic-item:hover {
+            transform: scale(1.05);
+            z-index: 10;
+        }
+
+        .panoramic-item img {
+            height: 100%;
+            width: auto;
+            max-width: 90vw;
+            object-fit: contain;
+            border-radius: 8px;
+            box-shadow: 
+                0 20px 60px rgba(0,0,0,0.5),
+                0 10px 30px rgba(0,0,0,0.3);
+            transition: box-shadow 0.4s ease;
+        }
+
+        .panoramic-item:hover img {
+            box-shadow: 
+                0 30px 80px rgba(0,0,0,0.6),
+                0 15px 40px rgba(0,0,0,0.4),
+                0 0 0 2px rgba(255,255,255,0.1);
+        }
+
+        .photo-label {
+            position: absolute;
+            bottom: 2rem;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(0,0,0,0.7);
+            color: white;
+            padding: 0.8rem 1.5rem;
+            border-radius: 30px;
+            font-size: 1rem;
+            white-space: nowrap;
+            opacity: 0;
+            transition: opacity 0.3s ease;
+            backdrop-filter: blur(10px);
+        }
+
+        .panoramic-item:hover .photo-label {
+            opacity: 1;
+        }
+
+        @media (hover: none), (pointer: coarse) {
+            .photo-label {
+                opacity: 1;
+                max-width: calc(100% - 24px);
+                overflow: hidden;
+                text-overflow: ellipsis;
+            }
+        }
+
+        .scroll-hint {
+            position: fixed;
+            bottom: 2rem;
+            left: 50%;
+            transform: translateX(-50%);
+            color: rgba(255,255,255,0.6);
+            font-size: 1rem;
+            display: flex;
+            align-items: center;
+            gap: 1rem;
+            animation: pulse 2s infinite;
+        }
+
+        .batch-chip {
+            position: fixed;
+            top: 28px;
+            left: 28px;
+            z-index: 80;
+            padding: 10px 16px;
+            border-radius: 999px;
+            background: rgba(0,0,0,0.48);
+            color: rgba(255,255,255,0.92);
+            font-size: 0.95rem;
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255,255,255,0.12);
+        }
+
+        .scroll-hint::before,
+        .scroll-hint::after {
+            content: '';
+            width: 40px;
+            height: 2px;
+            background: rgba(255,255,255,0.4);
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 0.6; }
+            50% { opacity: 1; }
+        }
+
+        .progress-bar {
+            position: fixed;
+            top: 0;
+            left: 0;
+            height: 2px;
+            /* P1-10：彩虹渐变进度条改单色金线 */
+            background: #d4af37;
+            width: 0%;
+            z-index: 100;
+            transition: width 0.1s ease;
+        }
+
+        /* 响应式适配 */
+        @media (min-width: 1920px) {
+            .photo-strip {
+                padding: 0 1.5rem;
+                gap: 1.5rem;
+            }
+            .panoramic-item {
+                height: 70%;
+            }
+            .photo-label {
+                font-size: 0.9rem;
+                padding: 0.6rem 1.2rem;
+            }
+        }
+
+        @media (min-width: 2560px) {
+            .photo-strip {
+                padding: 0 2rem;
+                gap: 2rem;
+            }
+            .panoramic-item {
+                height: 75%;
+            }
+        }
+
+        @media (min-width: 3840px) {
+            .photo-strip {
+                padding: 0 3rem;
+                gap: 2.5rem;
+            }
+        }
+            /* ═══ 无障碍基线（uiteam 评审 P0-4/P1-7）：键盘焦点可见 + 动效减弱 ═══ */
+        :focus-visible {
+            outline: 2px solid #007AFF;
+            outline-offset: 2px;
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+
+            *,
+            *::before,
+            *::after {
+                animation-duration: 0.01ms !important;
+                animation-iteration-count: 1 !important;
+                transition-duration: 0.01ms !important;
+                scroll-behavior: auto !important;
+            }
+        }

@@ -5,7 +5,7 @@
 import json
 import logging
 import sqlite3
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Sequence
 
 from config import config
 
@@ -127,6 +127,71 @@ def init_database(db_file: Optional[str] = None):
     c.execute("CREATE INDEX IF NOT EXISTS idx_play_history_played_at ON photo_play_history(played_at)")
     c.execute("CREATE INDEX IF NOT EXISTS idx_play_history_photo_id ON photo_play_history(photo_id)")
 
+    c.execute("""
+        CREATE TABLE IF NOT EXISTS photo_ai (
+            photo_id TEXT PRIMARY KEY,
+            fingerprint TEXT NOT NULL,
+            model TEXT NOT NULL,
+            tags_json TEXT NOT NULL,
+            description TEXT NOT NULL,
+            captions_json TEXT NOT NULL,
+            reviewed_tags_json TEXT,
+            reviewed_description TEXT,
+            reviewed_captions_json TEXT,
+            status TEXT NOT NULL DEFAULT 'pending',
+            captions_enabled INTEGER NOT NULL DEFAULT 0,
+            input_tokens INTEGER NOT NULL DEFAULT 0,
+            output_tokens INTEGER NOT NULL DEFAULT 0,
+            analyzed_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            reviewed_at TEXT
+        )
+    """)
+    # 用户主动移除的照片：扫描时跳过，避免「移除后重新扫描又回来」
+    c.execute("""
+        CREATE TABLE IF NOT EXISTS removed_photos (
+            photo_id TEXT PRIMARY KEY,
+            url TEXT,
+            removed_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+        )
+    """)
+    # 任务状态（analyzing/done/failed）独立于人工审核状态 status：
+    # 二者混用会让人工确认解锁进行中的分析、模型结果覆盖人工审核决定
+    try:
+        c.execute("ALTER TABLE photo_ai ADD COLUMN task_status TEXT")
+    except sqlite3.OperationalError:
+        pass  # 列已存在（重复初始化）
+    c.execute("UPDATE photo_ai SET task_status = 'done' WHERE task_status IS NULL")
+    c.execute("""
+        CREATE TABLE IF NOT EXISTS ai_daily_playlists (
+            day TEXT NOT NULL,
+            preset TEXT NOT NULL,
+            photo_ids_json TEXT NOT NULL,
+            next_index INTEGER NOT NULL DEFAULT 0,
+            model TEXT NOT NULL,
+            input_tokens INTEGER NOT NULL DEFAULT 0,
+            output_tokens INTEGER NOT NULL DEFAULT 0,
+            created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            PRIMARY KEY (day, preset)
+        )
+    """)
+    c.execute("""
+        CREATE TABLE IF NOT EXISTS ai_daily_attempts (
+            day TEXT NOT NULL,
+            preset TEXT NOT NULL,
+            attempted_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            PRIMARY KEY (day, preset)
+        )
+    """)
+    c.execute("""
+        CREATE TABLE IF NOT EXISTS ai_auto_attempts (
+            photo_id TEXT PRIMARY KEY,
+            attempt_count INTEGER NOT NULL DEFAULT 0,
+            next_attempt_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            last_error TEXT NOT NULL DEFAULT '',
+            attempted_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+        )
+    """)
+
     conn.commit()
     conn.close()
     logger.info("Database initialized successfully")
@@ -158,6 +223,22 @@ def get_db_connection(timeout: int = 10, check_same_thread: bool = False):
     conn.execute(f"PRAGMA synchronous={config.SQLITE_SYNCHRONOUS}")
     conn.execute("PRAGMA foreign_keys=ON")
     return conn
+
+
+def tag_like_pattern(tag: str) -> str:
+    """标签 LIKE 匹配模式。tags 存储为「，a，b，」，匹配单个标签需转义通配符。"""
+    escaped = tag.replace('\\', '\\\\').replace('%', '\\%').replace('_', '\\_')
+    return f"%，{escaped}，%"
+
+
+# 历史标签分隔符归一为全角逗号（与 photo_service._TAG_SPLIT 的切分口径一致：
+# 半角逗号/空白/半角分号/全角分号/竖线/顿号/斜杠），供 SQL 匹配使用。
+# 制表符与换行同样按分隔符处理，保证「纯空白标签」与 Python 侧统计口径一致。
+_TAG_NORMALIZE_SQL = (
+    "REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(REPLACE(COALESCE(tags, ''), "
+    "char(9), '，'), char(10), '，'), char(13), '，'), "
+    "',', '，'), ' ', '，'), ';', '，'), '；', '，'), '|', '，'), '、', '，'), '/', '，')"
+)
 
 
 class PhotoDAO:
@@ -453,9 +534,13 @@ class PhotoDAO:
         try:
             c = conn.cursor()
             c.execute("BEGIN IMMEDIATE")
+            row = c.execute("SELECT id FROM photos WHERE url = ?", (url,)).fetchone()
             c.execute("DELETE FROM photos WHERE url = ?", (url,))
+            deleted = c.rowcount > 0
+            if deleted and row and row['id']:
+                c.execute("DELETE FROM photo_ai WHERE photo_id = ?", (row['id'],))
             conn.commit()
-            return c.rowcount > 0
+            return deleted
         except Exception as e:
             conn.rollback()
             raise e
@@ -564,6 +649,91 @@ class PhotoDAO:
 
             c.execute(sql, params)
             return [dict(row) for row in c.fetchall()]
+        finally:
+            conn.close()
+
+    @staticmethod
+    def count_visible() -> int:
+        """可见照片数量。给策展分页用，不取出整表。"""
+        conn = get_db_connection()
+        try:
+            cursor = conn.cursor()
+            cursor.execute(
+                "SELECT COUNT(*) AS total FROM photos WHERE (missing = 0 OR missing IS NULL)"
+            )
+            row = cursor.fetchone()
+            return int(row["total"] if row else 0)
+        finally:
+            conn.close()
+
+    @staticmethod
+    def page_by_tag(tag: str, limit: int, offset: int) -> tuple:
+        """按标签筛选的策展分页：匹配与计数都在 SQL 完成，不把整表交给调用方。
+
+        历史数据的 tags 可能用半角逗号/空格/分号/斜杠等分隔，先在 SQL 内归一为
+        全角逗号再 LIKE 精确匹配单个标签（转义通配符）。连续分隔符归一后产生
+        连续「，」，不影响子串命中。__untagged__ 对应「无任何标签」的未分类集合。
+        排序与 get_all_v3 保持一致（date DESC, url DESC）。
+
+        Returns:
+            (total, rows)
+        """
+        visible = "(missing = 0 OR missing IS NULL)"
+        if tag == '__untagged__':
+            # 未分类：分隔符归一并去掉全角逗号后为空
+            match_sql = f"TRIM(REPLACE({_TAG_NORMALIZE_SQL}, '，', '')) = ''"
+            count_params: list = []
+            page_params: list = [limit, offset]
+        else:
+            pattern = tag_like_pattern(tag)
+            match_sql = f"('，' || {_TAG_NORMALIZE_SQL} || '，') LIKE ? ESCAPE '\\'"
+            count_params = [pattern]
+            page_params = [pattern, limit, offset]
+        conn = get_db_connection()
+        try:
+            c = conn.cursor()
+            c.execute(
+                f"SELECT COUNT(*) AS total FROM photos WHERE {visible} AND {match_sql}",
+                count_params,
+            )
+            row = c.fetchone()
+            total = int(row["total"] if row else 0)
+            c.execute(
+                f"SELECT * FROM photos WHERE {visible} AND {match_sql} "
+                "ORDER BY date DESC, url DESC LIMIT ? OFFSET ?",
+                page_params,
+            )
+            rows = [dict(item) for item in c.fetchall()]
+            return total, rows
+        finally:
+            conn.close()
+
+    @staticmethod
+    def list_id_tags() -> List[Dict[str, Any]]:
+        """只取 id 和标签，供筛选和标签统计，不取出整行。"""
+        conn = get_db_connection()
+        try:
+            cursor = conn.cursor()
+            cursor.execute(
+                "SELECT id, tags FROM photos WHERE (missing = 0 OR missing IS NULL) "
+                "ORDER BY date DESC, url DESC"
+            )
+            return [{"id": row["id"], "tags": row["tags"] or ""} for row in cursor.fetchall()]
+        finally:
+            conn.close()
+
+    @staticmethod
+    def get_many_v3(photo_ids: List[str]) -> List[Dict[str, Any]]:
+        """按给定顺序取回一页照片。"""
+        if not photo_ids:
+            return []
+        conn = get_db_connection()
+        try:
+            cursor = conn.cursor()
+            marks = ",".join("?" for _ in photo_ids)
+            cursor.execute(f"SELECT * FROM photos WHERE id IN ({marks})", photo_ids)
+            by_id = {row["id"]: dict(row) for row in cursor.fetchall()}
+            return [by_id[photo_id] for photo_id in photo_ids if photo_id in by_id]
         finally:
             conn.close()
 
@@ -691,6 +861,12 @@ class PhotoDAO:
                 c.executemany(sql, rows)
                 total += len(batch)
 
+            # 同事务内清理用户已移除的照片：扫描开始后发生的移除也最终获胜，
+            # 消除「扫描读取移除集合 → 并发移除 → 扫描写回复活」的竞态
+            c.execute(
+                "DELETE FROM photos WHERE id IN (SELECT photo_id FROM removed_photos)"
+            )
+
             conn.commit()
             return total
         except Exception as e:
@@ -753,8 +929,11 @@ class PhotoDAO:
             c = conn.cursor()
             c.execute("BEGIN IMMEDIATE")
             c.execute("DELETE FROM photos WHERE id = ?", (photo_id,))
+            deleted = c.rowcount > 0
+            if deleted:
+                c.execute("DELETE FROM photo_ai WHERE photo_id = ?", (photo_id,))
             conn.commit()
-            return c.rowcount > 0
+            return deleted
         except Exception as e:
             conn.rollback()
             raise e
@@ -820,6 +999,278 @@ class PhotoDAO:
         except Exception as e:
             conn.rollback()
             raise e
+        finally:
+            conn.close()
+
+    _PICK_COLUMNS = (
+        "id, url, display_url, source_type, date, month, tags, "
+        "weight, view_count, missing, note_title, note_body"
+    )
+
+    @staticmethod
+    def _photo_key_sql() -> str:
+        """与推荐里的 id 优先、空 id 回退 url 保持一致。"""
+        return "CASE WHEN id IS NOT NULL AND id != '' THEN id ELSE IFNULL(url, '') END"
+
+    @staticmethod
+    def _exclude_sql(exclude_keys: Optional[Sequence[str]]) -> tuple:
+        if not exclude_keys:
+            return "1 = 1", []
+        marks = ",".join("?" for _ in exclude_keys)
+        sql = f"{PhotoDAO._photo_key_sql()} NOT IN ({marks})"
+        return sql, list(exclude_keys)
+
+    @staticmethod
+    def count_available(exclude_keys: Optional[Sequence[str]] = None) -> int:
+        """可用照片数量。missing 为空视为未缺失，和列表查询一致。"""
+        exclude_sql, exclude_params = PhotoDAO._exclude_sql(exclude_keys)
+        conn = get_db_connection()
+        try:
+            c = conn.cursor()
+            c.execute(
+                f"""
+                SELECT COUNT(*)
+                FROM photos
+                WHERE (missing = 0 OR missing IS NULL)
+                  AND {exclude_sql}
+                """,
+                exclude_params,
+            )
+            return int(c.fetchone()[0])
+        finally:
+            conn.close()
+
+    @staticmethod
+    def sample_weighted(
+        where_sql: str,
+        where_params: Sequence[Any],
+        weight_sql: str,
+        weight_params: Sequence[Any],
+        exclude_keys: Optional[Sequence[str]] = None,
+        point: Optional[float] = None,
+    ) -> Optional[Dict[str, Any]]:
+        """按权重抽一张可用照片，只把这一行返回给 Python。
+
+        weight_sql 的占位符在前，where_sql 的占位符在后。
+        采样点落在累计权重右侧，和 random.choices 的 bisect_right 同一侧。
+        浮点把采样点推过总权重时，退回累计权重最大的那一张，避免空结果。
+        """
+        import random
+
+        if point is None:
+            point = random.random()
+        exclude_sql, exclude_params = PhotoDAO._exclude_sql(exclude_keys)
+        params = list(weight_params) + list(where_params) + list(exclude_params) + [point, point]
+        conn = get_db_connection()
+        try:
+            c = conn.cursor()
+            c.execute(
+                f"""
+                WITH pool AS (
+                    SELECT {PhotoDAO._PICK_COLUMNS},
+                           ({weight_sql}) AS sample_weight
+                    FROM photos
+                    WHERE (missing = 0 OR missing IS NULL)
+                      AND ({where_sql})
+                      AND {exclude_sql}
+                ),
+                picked AS (
+                    SELECT *,
+                           SUM(sample_weight) OVER (ORDER BY url, id) AS cum_w,
+                           SUM(sample_weight) OVER () AS total_w
+                    FROM pool
+                    WHERE sample_weight > 0
+                )
+                SELECT * FROM picked
+                ORDER BY
+                    CASE WHEN cum_w > (? * total_w) THEN 0 ELSE 1 END,
+                    CASE WHEN cum_w > (? * total_w) THEN cum_w ELSE -cum_w END
+                LIMIT 1
+                """,
+                params,
+            )
+            row = c.fetchone()
+            if not row:
+                return None
+            data = dict(row)
+            data.pop("sample_weight", None)
+            data.pop("cum_w", None)
+            data.pop("total_w", None)
+            return data
+        finally:
+            conn.close()
+
+    @staticmethod
+    def _long_unseen_query(cutoff_date: str, exclude_keys: Optional[Sequence[str]]) -> tuple:
+        exclude_sql, exclude_params = PhotoDAO._exclude_sql(exclude_keys)
+        sql = f"""
+            WITH eligible AS (
+                SELECT {PhotoDAO._PICK_COLUMNS},
+                       COALESCE(view_count, 0) AS vc
+                FROM photos INDEXED BY idx_photos_date_viewcount
+                WHERE (missing = 0 OR missing IS NULL)
+                  AND date IS NOT NULL
+                  AND date != ''
+                  AND date <= ?
+                  AND {exclude_sql}
+            ),
+            bounds AS (
+                SELECT MIN(vc) AS min_vc FROM eligible
+            )
+            SELECT eligible.id, eligible.url, eligible.display_url, eligible.source_type,
+                   eligible.date, eligible.month, eligible.tags, eligible.weight,
+                   eligible.view_count, eligible.missing,
+                   eligible.note_title, eligible.note_body
+            FROM eligible, bounds
+            WHERE bounds.min_vc IS NOT NULL
+              AND eligible.vc <= bounds.min_vc + 1
+            ORDER BY RANDOM()
+            LIMIT 1
+        """
+        return sql, [cutoff_date] + exclude_params
+
+    @staticmethod
+    def pick_long_unseen(
+        cutoff_date: str,
+        exclude_keys: Optional[Sequence[str]] = None,
+    ) -> Optional[Dict[str, Any]]:
+        """老照片里 view_count 最低（含 +1 的并列）均匀抽一张。不增加 view_count。"""
+        sql, params = PhotoDAO._long_unseen_query(cutoff_date, exclude_keys)
+        conn = get_db_connection()
+        try:
+            c = conn.cursor()
+            c.execute(sql, params)
+            row = c.fetchone()
+            return dict(row) if row else None
+        finally:
+            conn.close()
+
+    @staticmethod
+    def explain_long_unseen(cutoff_date: str) -> str:
+        """返回好久不见查询的执行计划，用来确认走日期索引。"""
+        sql, params = PhotoDAO._long_unseen_query(cutoff_date, None)
+        conn = get_db_connection()
+        try:
+            c = conn.cursor()
+            c.execute("EXPLAIN QUERY PLAN " + sql, params)
+            return "\n".join(" ".join(str(col) for col in row) for row in c.fetchall())
+        finally:
+            conn.close()
+
+    @staticmethod
+    def sample_random_roam(
+        exclude_keys: Optional[Sequence[str]] = None,
+        point: Optional[float] = None,
+    ) -> Optional[Dict[str, Any]]:
+        """随缘漫游：view_count 低于上中位数的照片权重乘 1.3，只返回抽中的一行。
+
+        结果里带 median_vc，供推荐理由使用。
+        """
+        import random
+
+        if point is None:
+            point = random.random()
+        exclude_sql, exclude_params = PhotoDAO._exclude_sql(exclude_keys)
+        params = list(exclude_params) + [point, point]
+        conn = get_db_connection()
+        try:
+            c = conn.cursor()
+            c.execute(
+                f"""
+                WITH eligible AS (
+                    SELECT {PhotoDAO._PICK_COLUMNS},
+                           COALESCE(view_count, 0) AS vc,
+                           COALESCE(weight, 1.0) AS base_weight
+                    FROM photos
+                    WHERE (missing = 0 OR missing IS NULL)
+                      AND {exclude_sql}
+                ),
+                med AS (
+                    SELECT vc AS median_vc
+                    FROM eligible
+                    ORDER BY vc
+                    LIMIT 1
+                    OFFSET (SELECT COUNT(*) / 2 FROM eligible)
+                ),
+                pool AS (
+                    SELECT eligible.id, eligible.url, eligible.display_url, eligible.source_type,
+                           eligible.date, eligible.month, eligible.tags, eligible.weight,
+                           eligible.view_count, eligible.missing,
+                           eligible.note_title, eligible.note_body,
+                           med.median_vc,
+                           MAX(
+                               eligible.base_weight * CASE
+                                   WHEN eligible.vc < med.median_vc THEN 1.3
+                                   ELSE 1.0
+                               END,
+                               0.01
+                           ) AS sample_weight
+                    FROM eligible, med
+                ),
+                picked AS (
+                    SELECT *,
+                           SUM(sample_weight) OVER (ORDER BY url, id) AS cum_w,
+                           SUM(sample_weight) OVER () AS total_w
+                    FROM pool
+                )
+                SELECT * FROM picked
+                ORDER BY
+                    CASE WHEN cum_w > (? * total_w) THEN 0 ELSE 1 END,
+                    CASE WHEN cum_w > (? * total_w) THEN cum_w ELSE -cum_w END
+                LIMIT 1
+                """,
+                params,
+            )
+            row = c.fetchone()
+            if not row:
+                return None
+            data = dict(row)
+            data.pop("sample_weight", None)
+            data.pop("cum_w", None)
+            data.pop("total_w", None)
+            return data
+        finally:
+            conn.close()
+
+    @staticmethod
+    def pick_low_view_uniform(
+        exclude_keys: Optional[Sequence[str]] = None,
+    ) -> Optional[Dict[str, Any]]:
+        """从 view_count 小于等于上中位数的照片里均匀抽一张。不增加 view_count。"""
+        exclude_sql, exclude_params = PhotoDAO._exclude_sql(exclude_keys)
+        conn = get_db_connection()
+        try:
+            c = conn.cursor()
+            c.execute(
+                f"""
+                WITH eligible AS (
+                    SELECT {PhotoDAO._PICK_COLUMNS},
+                           COALESCE(view_count, 0) AS vc
+                    FROM photos
+                    WHERE (missing = 0 OR missing IS NULL)
+                      AND {exclude_sql}
+                ),
+                med AS (
+                    SELECT vc AS median_vc
+                    FROM eligible
+                    ORDER BY vc
+                    LIMIT 1
+                    OFFSET (SELECT COUNT(*) / 2 FROM eligible)
+                )
+                SELECT eligible.id, eligible.url, eligible.display_url, eligible.source_type,
+                       eligible.date, eligible.month, eligible.tags, eligible.weight,
+                       eligible.view_count, eligible.missing,
+                       eligible.note_title, eligible.note_body
+                FROM eligible, med
+                WHERE med.median_vc IS NOT NULL
+                  AND eligible.vc <= med.median_vc
+                ORDER BY RANDOM()
+                LIMIT 1
+                """,
+                exclude_params,
+            )
+            row = c.fetchone()
+            return dict(row) if row else None
         finally:
             conn.close()
 

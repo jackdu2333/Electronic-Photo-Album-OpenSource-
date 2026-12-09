@@ -286,17 +286,19 @@ class PhotoIndexService:
         """
         global _photo_index
 
+        from services.photo_service import PhotoService
+        record = PhotoService.add_imported_photo(url, date, month, tags, weight)
         entry = {
+            'id': record['id'],
             'url': url,
+            'source_type': record['source_type'],
+            'source_ref': record['source_ref'],
+            'display_url': record['display_url'],
             'date': date,
             'month': month,
             'tags': tags,
-            'weight': weight
+            'weight': weight,
         }
-
-        # 先写数据库
-        PhotoDAO.insert_or_ignore([(url, date, month, tags, weight)])
-        PhotoDAO.update_metadata(url, date, month, tags, weight)
 
         # DB 写入成功后再更新内存索引
         with _index_lock:

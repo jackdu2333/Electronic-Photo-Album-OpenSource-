@@ -10,7 +10,7 @@ from datetime import datetime
 from flask import Blueprint, current_app, jsonify
 
 from services.database import get_db_connection
-from services.photo_index import PhotoIndexService
+from services.photo_service import PhotoService
 
 logger = logging.getLogger(__name__)
 
@@ -72,8 +72,8 @@ def health_check():
 
     # ── 3. 内存照片索引 ─────────────────────────────────────────
     try:
-        index_count = PhotoIndexService.get_count()
-        health['checks']['photo_index'] = f'ok ({index_count} photos in memory)'
+        index_count = PhotoService.get_count()
+        health['checks']['photo_index'] = f'ok ({index_count} photos)'
     except Exception as e:
         health['checks']['photo_index'] = f'error: {str(e)}'
         logger.error(f'Health check index error: {e}')

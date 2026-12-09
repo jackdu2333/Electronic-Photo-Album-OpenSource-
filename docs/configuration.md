@@ -246,6 +246,12 @@ SQLITE_BUSY_TIMEOUT_MS=10000
 - 若设备较慢或后台任务较多，可提高到 `15000` 或 `20000`
 - 不建议设得太低，否则高峰期更容易出现偶发数据库锁错误
 
+### SQLITE_SYNCHRONOUS
+- **类型**: 字符串
+- **可选值**: `OFF`, `NORMAL`, `FULL`, `EXTRA`
+- **默认**: `NORMAL`
+- **说明**: SQLite 事务同步刷盘级别。`NORMAL` 兼顾机械硬盘/固态寿命与极端断电安全性。
+
 ### METADATA_FILE
 - **类型**: 字符串
 - **默认**: `photo_metadata.json`
@@ -263,6 +269,53 @@ METADATA_FILE=data/photo_metadata.json
 ```bash
 MESSAGES_FILE=data/messages.json
 ```
+
+---
+
+## 照片存储与本地源配置 (v3.0+)
+
+### UPLOAD_FOLDER
+- **类型**: 字符串
+- **默认**: `static/photos`
+- **说明**: 照片上传和内置存储目录路径。Docker 部署时通常映射为宿主机持久化卷。
+
+```bash
+UPLOAD_FOLDER=static/photos
+```
+
+### DESKTOP_PHOTO_FOLDERS
+- **类型**: 字符串（逗号分隔的绝对路径）
+- **默认**: 空
+- **说明**: Electron 桌面客户端或本地运行时的外部照片文件夹列表。系统会直接挂载索引这些目录中的照片，无需重复上传复制。
+
+```bash
+DESKTOP_PHOTO_FOLDERS=/Users/user/Pictures/Family,/Volumes/NAS/Photos
+```
+
+---
+
+## 索引自修复与后台任务配置
+
+### ENABLE_BACKGROUND_INDEX_REBUILD
+- **类型**: 布尔值
+- **默认**: `true`
+- **说明**: 是否在后台定期比对磁盘文件与数据库索引，自动清理失效条目与注册新增照片。
+
+### INDEX_REBUILD_INTERVAL_SECONDS
+- **类型**: 整数
+- **默认**: `1800`（30 分钟）
+- **说明**: 后台自动巡检与索引重建周期（单位：秒）。
+
+---
+
+## 页面与引擎运行期控制 (URL Query)
+
+系统在页面请求层支持无需重启的参数调节：
+
+| 参数 | 可选值 | 说明 |
+|------|--------|------|
+| `theme` | `default`、`style1`–`style4`、`style6`–`style21` | 直接指定当前打开的主题，例如 `/?theme=style20`；旧 `style5` 兼容映射到 `style4` |
+| `engine` | `react` | 前端渲染引擎。展示页已全面收敛至 React 引擎，移除旧 Jinja2 原生模板回退；`engine=legacy` 参数已被忽略 |
 
 ---
 
@@ -331,11 +384,22 @@ MAX_RESOLUTION_PX=3840
 SLIDE_DURATION_SECONDS=300
 
 # ====================
-# 数据库配置
+# 数据库与存储配置
 # ====================
 DATABASE_FILE=photos.db
+SQLITE_BUSY_TIMEOUT_MS=10000
+SQLITE_SYNCHRONOUS=NORMAL
 METADATA_FILE=photo_metadata.json
 MESSAGES_FILE=messages.json
+UPLOAD_FOLDER=static/photos
+# 桌面端外挂本地相册目录（逗号分隔）
+DESKTOP_PHOTO_FOLDERS=
+
+# ====================
+# 索引与自修复配置
+# ====================
+ENABLE_BACKGROUND_INDEX_REBUILD=true
+INDEX_REBUILD_INTERVAL_SECONDS=1800
 
 # ====================
 # 日志配置

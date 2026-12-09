@@ -12,12 +12,19 @@ from datetime import datetime
 from flask import Blueprint, jsonify, request, session
 
 from config import config
-from services.photo_index import PhotoIndexService, get_photo_index
+from services.database import AppStateDAO
+from services.photo_service import PhotoService
 from services.recommendation import get_force_show_state
+from services.theme_catalog import public_groups, public_themes, theme_by_id, valid_theme_ids
 
 logger = logging.getLogger(__name__)
 
 api_bp = Blueprint('api', __name__, url_prefix='/api')
+
+
+def get_photo_index():
+    """旧列表接口的读取入口，只从 SQLite 取。"""
+    return PhotoService.get_photo_index()
 
 DAILY_QUOTE_CACHE = {
     'date': None,
@@ -142,36 +149,6 @@ def _resolve_daily_quote(force_refresh=False):
     return payload, False
 
 
-# 元数据 mtime 缓存，避免每次请求都重新加载 JSON 文件
-_metadata_mtime = None
-
-def _merge_note_fields(photos):
-    """
-    将 JSON 元数据里的便签字段合并到照片列表响应中
-    使用 mtime 缓存，仅在文件变化时重新加载
-    """
-    global _metadata_mtime
-    from services.metadata import METADATA_FILE, PhotoMetadataService
-
-    current_mtime = None
-    if os.path.exists(METADATA_FILE):
-        current_mtime = os.path.getmtime(METADATA_FILE)
-
-    if current_mtime != _metadata_mtime:
-        PhotoMetadataService.load()
-        _metadata_mtime = current_mtime
-
-    metadata = PhotoMetadataService.all()
-    merged = []
-    for photo in photos:
-        item = dict(photo)
-        meta = metadata.get(item.get('url', ''), {})
-        item['note_title'] = meta.get('note_title', '')
-        item['note_body'] = meta.get('note_body', '')
-        merged.append(item)
-    return merged
-
-
 @api_bp.route('/status')
 def get_status():
     """
@@ -207,7 +184,7 @@ def get_all_photos():
     dated.sort(key=lambda x: x['date'], reverse=True)
     undated.sort(key=lambda x: x['url'], reverse=True)
 
-    resp = jsonify(_merge_note_fields(undated + dated))
+    resp = jsonify(undated + dated)
     resp.headers['Cache-Control'] = 'no-store'
     return resp
 
@@ -225,8 +202,6 @@ def update_photo():
     Returns:
         JSON: {message: str}
     """
-    from services.metadata import PhotoMetadataService
-
     data = request.get_json()
     if not data:
         return jsonify({'error': '请求体不能为空'}), 400
@@ -247,28 +222,23 @@ def update_photo():
     if note_body and len(str(note_body)) > 2000:
         return jsonify({'error': '便签正文长度不能超过 2000 个字符'}), 400
 
-    # 更新元数据
-    PhotoMetadataService.update(
-        filename,
-        new_date,
-        new_tags,
-        note_title=note_title,
-        note_body=note_body
-    )
-    PhotoMetadataService.save()
+    row = PhotoService.find_by_url(filename)
+    if not row or not row.get('id'):
+        return jsonify({'error': '照片不存在'}), 404
 
-    # 重新计算 month 和 weight，避免人工编辑后推荐数据被写坏
-    new_month = None
     if new_date:
         try:
-            new_month = datetime.strptime(new_date, '%Y-%m-%d').month
+            datetime.strptime(new_date, '%Y-%m-%d')
         except ValueError:
             return jsonify({'error': 'Invalid date format, expected YYYY-MM-DD'}), 400
 
-    new_weight = PhotoIndexService.calculate_weight(new_tags, config.TAG_WEIGHTS)
-
-    # 更新索引
-    PhotoIndexService.update_photo(filename, new_date, new_month, new_tags, new_weight)
+    PhotoService.update_metadata(
+        row['id'],
+        date=new_date,
+        tags=new_tags,
+        note_title=note_title,
+        note_body=note_body,
+    )
 
     return jsonify({'message': 'Updated successfully'})
 
@@ -287,7 +257,7 @@ def get_images():
         key=lambda x: (x['date'] or '0000-00-00', x['url']),
         reverse=True
     )
-    resp = jsonify(_merge_note_fields(sorted_index))
+    resp = jsonify(sorted_index)
     resp.headers['Cache-Control'] = 'no-store'
     return resp
 
@@ -319,7 +289,7 @@ def delete_image(filename):
     if os.path.exists(file_path):
         try:
             os.remove(file_path)
-            PhotoIndexService.remove_photo(filename)
+            PhotoService.remove_by_url(filename)
             return jsonify({'message': 'File deleted successfully'})
         except Exception as e:
             logger.error(f'Failed to delete file: {e}')
@@ -383,7 +353,7 @@ def set_theme():
     设置用户主题偏好
 
     Request JSON:
-        - theme: 主题名称 (style1...style16|default，style5 已下线会自动转到 style4)
+        - theme: 主题名称 (style1...style21|default，style5 已下线会自动转到 style4)
 
     Returns:
         JSON: {success: bool, theme: str}
@@ -392,58 +362,106 @@ def set_theme():
     if not data:
         return jsonify({'error': '请求体不能为空'}), 400
     theme = data.get('theme', 'default')
-    if theme == 'style5':
-        theme = 'style4'
+    resolved = theme_by_id(theme)
+    if resolved is None:
+        return jsonify({
+            'error': 'Invalid theme',
+            'valid_themes': valid_theme_ids(),
+        }), 400
 
-    valid_themes = [
-        'style1', 'style2', 'style3', 'style4', 'style6',
-        'style7', 'style8', 'style9', 'style10', 'style11', 'style12',
-        'style13', 'style14', 'style15', 'style16', 'style17', 'style18', 'style19', 'default'
-    ]
-    if theme not in valid_themes:
-        return jsonify({'error': 'Invalid theme', 'valid_themes': valid_themes}), 400
+    session['theme'] = resolved['id']
+    return jsonify({'success': True, 'theme': resolved['id']})
 
-    session['theme'] = theme
-    return jsonify({'success': True, 'theme': theme})
+
+def _get_stored_favorites() -> list[str]:
+    """读取并返回已校验的收藏主题 ID 列表"""
+    raw = AppStateDAO.get_json('favorite_themes')
+    if not isinstance(raw, list):
+        return []
+    valid_ids = set(valid_theme_ids())
+    return [t for t in raw if isinstance(t, str) and t in valid_ids]
 
 
 @api_bp.route('/theme')
 def get_theme():
     """
-    获取当前主题偏好
-
+    获取当前主题偏好与可用主题列表
     Returns:
-        JSON: {theme: str, available_themes: list}
+        JSON: {theme: str, available_themes: list, groups: list, favorites: list}
     """
-    current_theme = session.get('theme', 'default')
-    if current_theme == 'style5':
-        current_theme = 'style4'
-        session['theme'] = 'style4'
-    available_themes = [
-        {'id': 'default', 'name': '经典默认', 'template': 'index.html', 'display_order': 0, 'group': 'system'},
-        {'id': 'style1', 'name': '经典分栏', 'template': 'index.html', 'display_order': 1, 'group': 'home'},
-        {'id': 'style2', 'name': '沉浸全屏', 'template': 'index.html', 'display_order': 2, 'group': 'home'},
-        {'id': 'style3', 'name': '画廊展签', 'template': 'index.html', 'display_order': 3, 'group': 'home'},
-        {'id': 'style4', 'name': '悬浮玻璃', 'template': 'index.html', 'display_order': 4, 'group': 'home'},
-        {'id': 'style6', 'name': '浅色海报', 'template': 'index.html', 'display_order': 5, 'group': 'home'},
-        {'id': 'style7', 'name': '日式禅意', 'template': 'style7-zen.html', 'display_order': 6, 'group': 'immersive'},
-        {'id': 'style8', 'name': '赛博朋克', 'template': 'style8-cyberpunk.html', 'display_order': 7, 'group': 'immersive'},
-        {'id': 'style9', 'name': '和风木质', 'template': 'style9-japanese.html', 'display_order': 8, 'group': 'immersive'},
-        {'id': 'style10', 'name': '北欧极简', 'template': 'style10-nordic.html', 'display_order': 9, 'group': 'immersive'},
-        {'id': 'style11', 'name': '复古胶片', 'template': 'style11-vintage.html', 'display_order': 10, 'group': 'immersive'},
-        {'id': 'style12', 'name': '悬浮画框', 'template': 'style12-floating.html', 'display_order': 11, 'group': 'immersive'},
-        {'id': 'style13', 'name': '瀑布流', 'template': 'style13-waterfall.html', 'display_order': 12, 'group': 'curation'},
-        {'id': 'style14', 'name': '全景卷轴', 'template': 'style14-panoramic.html', 'display_order': 13, 'group': 'curation'},
-        {'id': 'style15', 'name': '拍立得墙', 'template': 'style15-polaroid.html', 'display_order': 14, 'group': 'curation'},
-        {'id': 'style16', 'name': '艺术画廊', 'template': 'style16-gallery.html', 'display_order': 15, 'group': 'curation'},
-        {'id': 'style17', 'name': 'Hi-Fi 黑胶唱片', 'template': 'style17-french.html', 'display_order': 16, 'group': 'curation'},
-        {'id': 'style18', 'name': '空间折光光轨', 'template': 'style18-prism.html', 'display_order': 17, 'group': 'curation'},
-        {'id': 'style19', 'name': '建筑折纸双平面', 'template': 'style19-origami.html', 'display_order': 18, 'group': 'curation'},
-        {'id': 'style20', 'name': '家庭录像带', 'template': 'style20-vhs.html', 'display_order': 19, 'group': 'curation'},
-        {'id': 'style21', 'name': '生活便当', 'template': 'style21-bento.html', 'display_order': 20, 'group': 'curation'},
-    ]
+    current = theme_by_id(session.get('theme', 'default'))
+    if current is None:
+        current_theme = 'default'
+    else:
+        current_theme = current['id']
+        if session.get('theme') != current_theme:
+            session['theme'] = current_theme
 
     return jsonify({
         'theme': current_theme,
-        'available_themes': available_themes
+        'available_themes': public_themes(),
+        'groups': public_groups(),
+        'favorites': _get_stored_favorites(),
     })
+
+
+@api_bp.route('/theme/favorites', methods=['GET'])
+def get_favorite_themes():
+    """获取当前收藏的主题列表"""
+    return jsonify({
+        'success': True,
+        'favorites': _get_stored_favorites(),
+    })
+
+
+@api_bp.route('/theme/favorites', methods=['POST'])
+def set_favorite_themes():
+    """
+    保存或更新用户收藏的主题列表
+    Request JSON:
+        - favorites: list[str]  # 全量更新收藏列表
+        或者
+        - theme: str, action: 'add' | 'remove' | 'toggle' # 单个增删/切换
+    Returns:
+        JSON: {success: bool, favorites: list[str]}
+    """
+    data = request.get_json()
+    if not isinstance(data, dict):
+        return jsonify({'error': '请求体必须是 JSON 对象'}), 400
+
+    valid_ids = set(valid_theme_ids())
+    current_favs = _get_stored_favorites()
+
+    if 'favorites' in data and isinstance(data['favorites'], list):
+        new_favs = []
+        for t in data['favorites']:
+            if isinstance(t, str) and t in valid_ids and t not in new_favs:
+                new_favs.append(t)
+        AppStateDAO.set_json('favorite_themes', new_favs)
+        return jsonify({'success': True, 'favorites': new_favs})
+
+    theme = data.get('theme')
+    if not theme or theme not in valid_ids:
+        return jsonify({
+            'error': 'Invalid theme',
+            'valid_themes': valid_theme_ids(),
+        }), 400
+
+    action = data.get('action', 'toggle')
+    if action == 'add':
+        if theme not in current_favs:
+            current_favs.append(theme)
+    elif action == 'remove':
+        if theme in current_favs:
+            current_favs.remove(theme)
+    elif action == 'toggle':
+        if theme in current_favs:
+            current_favs.remove(theme)
+        else:
+            current_favs.append(theme)
+    else:
+        return jsonify({'error': f'Unsupported action: {action}'}), 400
+
+    AppStateDAO.set_json('favorite_themes', current_favs)
+    return jsonify({'success': True, 'favorites': current_favs})
+

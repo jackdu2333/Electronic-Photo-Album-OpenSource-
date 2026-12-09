@@ -25,6 +25,54 @@ def set_metadata_file(filepath: str):
     METADATA_FILE = filepath
 
 
+def migrate_json_notes_to_db() -> Dict[str, int]:
+    """把 JSON 独有的便签字段并入 SQLite（只填空位）。
+
+    一次性任务：完成后写入 app_state 标记，之后不再重跑——否则用户在 SQLite
+    清空备注后，下次启动会把 JSON 旧值重新灌回去（清空复活）。标记同时避免
+    多 worker 部署下各 worker 重复迁移（迁移本身幂等，竞态无害）。
+    照片在 DB 中不存在（已移除引用）时跳过。迁移后 JSON 仅作历史存档。
+
+    Returns:
+        {'scanned': 命中的照片数, 'merged': 实际写入的照片数}，
+        已完成过时返回 {'skipped': True, ...}
+    """
+    from services.database import AppStateDAO
+
+    marker = 'json_notes_migrated'
+    if (AppStateDAO.get_json(marker) or {}).get('done'):
+        return {'scanned': 0, 'merged': 0, 'skipped': True}
+
+    PhotoMetadataService.load()
+    metadata = PhotoMetadataService.all()
+    stats = {'scanned': 0, 'merged': 0}
+
+    if metadata:
+        from services.photo_service import PhotoService
+
+        for url, meta in metadata.items():
+            note_title = str(meta.get('note_title') or '').strip()
+            note_body = str(meta.get('note_body') or '').strip()
+            if not note_title and not note_body:
+                continue
+            photo = PhotoService.find_by_url(url)
+            if photo is None:
+                continue
+            stats['scanned'] += 1
+            updates = {}
+            if not str(photo.get('note_title') or '').strip() and note_title:
+                updates['note_title'] = note_title
+            if not str(photo.get('note_body') or '').strip() and note_body:
+                updates['note_body'] = note_body
+            if updates:
+                if PhotoService.update_metadata(photo['id'], **updates):
+                    stats['merged'] += 1
+
+    # 无论本轮是否有数据可迁，跑过即标记，保证「迁移后清空」不被旧 JSON 重灌
+    AppStateDAO.set_json(marker, {'done': True, **stats})
+    return stats
+
+
 class PhotoMetadataService:
     """
     照片元数据服务

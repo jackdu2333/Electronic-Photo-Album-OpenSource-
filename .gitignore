@@ -35,6 +35,8 @@ Thumbs.db
 
 # Node.js
 node_modules/
+static/frame/
+cache/
 
 # Electron build output
 desktop/dist/
@@ -70,6 +72,7 @@ docker-compose.override.yml
 
 # Secrets
 secrets/
+ai_credentials.json
 cookies.txt
 *.cookie
 
@@ -93,3 +96,4 @@ downloaded_script.js
 # Misc artifacts
 Gemini_Generated_Image_*
 test_route.py
+.qoder/

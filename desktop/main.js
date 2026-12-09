@@ -268,9 +268,31 @@ function startFlaskServer(port) {
     env.UPLOAD_FOLDER = path.join(dataDir, 'uploads');
     fs.mkdirSync(env.UPLOAD_FOLDER, { recursive: true });
 
-    console.log(`Starting Flask: ${python} app.py (port=${port}, dir=${serverDir})`);
+    // 优先用 Waitress（生产级 WSGI 服务器，支持 Windows）托管；未安装时回退 Flask 开发服务器
+    const waitressCheck = require('child_process').spawnSync(
+      python,
+      ['-c', 'import waitress'],
+      { encoding: 'utf-8', timeout: 10000 }
+    );
 
-    flaskProcess = spawn(python, ['app.py'], {
+    let command, args, serverKind;
+    if (waitressCheck.status === 0) {
+      serverKind = 'waitress';
+      const serveScript =
+        'from waitress import serve; ' +
+        'from app import app; ' +
+        `serve(app, host='127.0.0.1', port=${port}, threads=4)`;
+      command = python;
+      args = ['-c', serveScript];
+    } else {
+      serverKind = 'flask-dev';
+      console.log('[Flask] waitress not available, falling back to dev server');
+      command = python;
+      args = ['app.py'];
+    }
+    console.log(`Starting Flask (${serverKind}): ${python} ${args.join(' ')} (port=${port}, dir=${serverDir})`);
+
+    flaskProcess = spawn(command, args, {
       cwd: serverDir,
       env,
       stdio: ['pipe', 'pipe', 'pipe'],

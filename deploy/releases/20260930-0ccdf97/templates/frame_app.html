@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="{{ theme.id }}"{% if forced_home_style %} data-home-style="{{ forced_home_style }}"{% endif %}>
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="csrf-token" content="{{ csrf_token() }}">
+    <title>{{ theme.name }}</title>
+    {% for style in styles %}
+    <link rel="stylesheet" href="{{ style }}">
+    {% endfor %}
+    {% for script in scripts %}
+    <script type="module" src="{{ script }}"></script>
+    {% endfor %}
+</head>
+<body{% for key, value in body_attrs.items() %} {{ key }}="{{ value }}"{% endfor %}>
+    <div
+        id="frame-root"
+        data-theme="{{ theme.id }}"
+        data-home-style="{{ forced_home_style or '' }}"
+        data-username="{{ username or '' }}"
+        data-baby-name="{{ baby_name or '' }}"
+        data-baby-birthday="{{ baby_birthday or '' }}"
+    ></div>
+</body>
+</html>

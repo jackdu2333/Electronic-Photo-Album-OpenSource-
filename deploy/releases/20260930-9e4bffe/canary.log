@@ -1,0 +1,11 @@
+[2026-09-30 11:58:07 +0800] [1561142] [INFO] Starting gunicorn 26.0.0
+[2026-09-30 11:58:07 +0800] [1561142] [INFO] Listening at: http://127.0.0.1:15004 (1561142)
+[2026-09-30 11:58:07 +0800] [1561142] [INFO] Using worker: gthread
+[2026-09-30 11:58:07 +0800] [1561143] [INFO] Booting worker with pid: 1561143
+[2026-09-30 11:58:07 +0800] [1561142] [INFO] Control socket listening at /run/user/0/gunicorn.ctl
+[2026-09-30 11:58:07,991] INFO in app: Digital Photo Frame starting up (v2.0 modular)...
+[2026-09-30 11:58:08,788] INFO in app: Startup scan finished in 0.09s: {'total': 530, 'processed': 530, 'missing_marked': 0}
+[2026-09-30 11:58:08,789] INFO in app: Startup complete. Photos: 530.
+[2026-09-30 12:00:58 +0800] [1561142] [INFO] Handling signal: term
+[2026-09-30 12:00:58 +0800] [1561143] [INFO] Worker exiting (pid: 1561143)
+[2026-09-30 12:00:58 +0800] [1561142] [INFO] Shutting down: Master

@@ -312,7 +312,7 @@ class TestLowExposureCompensation:
 
         counts = {'low': 0, 'high': 0}
         for _ in range(200):
-            photo, reason = RecommendationService._random_roam(pool)
+            photo, reason = RecommendationService._random_sql([])
             if photo['view_count'] < 10:
                 counts['low'] += 1
             else:
@@ -434,13 +434,13 @@ class TestTodayMemory:
         pool = PhotoService.get_photo_index()
         assert len(pool) == 3
 
-        # 多次调用 _today_memory，统计周年照片被选中频率
+        # 多次调用 _today_memory_sql，统计周年照片被选中频率
         import random as real_random
         real_random.seed(123)
 
         counts = {'anniversary': 0, 'other': 0}
         for _ in range(100):
-            photo, reason = RecommendationService._today_memory(pool)
+            photo, reason = RecommendationService._today_memory_sql([])
             if photo and photo['url'] == 'anniversary.jpg':
                 counts['anniversary'] += 1
             else:
@@ -452,17 +452,14 @@ class TestTodayMemory:
 
     def test_today_memory_returns_correct_reason(self, setup_db):
         """今日回忆频道返回正确的推荐理由"""
-        from services.photo_service import PhotoService
-        from services.recommendation import RecommendationService
-
-        pool = PhotoService.get_photo_index()
-
         # 多次尝试，检查推荐理由
         import random as real_random
+
+        from services.recommendation import RecommendationService
         real_random.seed(456)
         reasons_seen = set()
         for _ in range(50):
-            photo, reason = RecommendationService._today_memory(pool)
+            photo, reason = RecommendationService._today_memory_sql([])
             if photo:
                 reasons_seen.add(reason)
 
@@ -516,18 +513,15 @@ class TestStoryContinuity:
 
     def test_story_boosts_same_tag_photos(self, setup_db):
         """故事频道对同标签照片加权"""
-        from services.photo_service import PhotoService
-        from services.recommendation import RecommendationService
-
-        pool = PhotoService.get_photo_index()
-
-        # 多次调用 _story_continuity，统计同标签照片被选中频率
+        # 多次调用 _story_sql，统计同标签照片被选中频率
         import random as real_random
+
+        from services.recommendation import RecommendationService
         real_random.seed(789)
 
         counts = {'related': 0, 'unrelated': 0}
         for _ in range(100):
-            photo, reason = RecommendationService._story_continuity(pool)
+            photo, reason = RecommendationService._story_sql([])
             if photo:
                 if photo['url'] in ('trip2.jpg', 'trip3.jpg'):
                     counts['related'] += 1
@@ -540,20 +534,17 @@ class TestStoryContinuity:
 
     def test_story_returns_correct_reason(self, setup_db):
         """故事频道返回正确的推荐理由"""
-        from services.photo_service import PhotoService
-        from services.recommendation import RecommendationService
-
-        pool = PhotoService.get_photo_index()
         import random as real_random
+
+        from services.recommendation import RecommendationService
         real_random.seed(101)
 
-        photo, reason = RecommendationService._story_continuity(pool)
+        photo, reason = RecommendationService._story_sql([])
         assert reason in ('同一段旅行', '同一个季节', '同一组回忆')
 
     def test_story_returns_none_without_history(self, setup_db):
         """无播放历史时故事频道返回 None"""
         from services.database import get_db_connection
-        from services.photo_service import PhotoService
         from services.recommendation import RecommendationService
 
         # 清空播放历史
@@ -562,8 +553,7 @@ class TestStoryContinuity:
         conn.commit()
         conn.close()
 
-        pool = PhotoService.get_photo_index()
-        photo, reason = RecommendationService._story_continuity(pool)
+        photo, reason = RecommendationService._story_sql([])
         assert photo is None
         assert reason == ''
 
@@ -611,18 +601,15 @@ class TestLongTimeNoSee:
 
     def test_long_time_prefers_old_low_viewcount(self, setup_db):
         """好久不见频道优先选老的低曝光照片"""
-        from services.photo_service import PhotoService
-        from services.recommendation import RecommendationService
-
-        pool = PhotoService.get_photo_index()
-
         # 多次调用
         import random as real_random
+
+        from services.recommendation import RecommendationService
         real_random.seed(999)
 
         counts = {'old_low': 0, 'old_high': 0, 'new': 0}
         for _ in range(50):
-            photo, reason = RecommendationService._long_time_no_see(pool)
+            photo, reason = RecommendationService._long_time_sql([])
             if photo:
                 counts[photo['url'].replace('.jpg', '')] = counts.get(
                     photo['url'].replace('.jpg', ''), 0
@@ -633,11 +620,9 @@ class TestLongTimeNoSee:
 
     def test_long_time_returns_correct_reason(self, setup_db):
         """好久不见频道返回正确的推荐理由"""
-        from services.photo_service import PhotoService
         from services.recommendation import RecommendationService
 
-        pool = PhotoService.get_photo_index()
-        photo, reason = RecommendationService._long_time_no_see(pool)
+        photo, reason = RecommendationService._long_time_sql([])
         assert reason == '好久不见'
         assert photo is not None
 
@@ -751,7 +736,7 @@ class TestChannelFallback:
 
         # 强制选中 story 频道，但 story 返回 None（无播放历史）
         with patch.object(RecommendationService, '_pick_channel', return_value=CHANNEL_STORY):
-            with patch.object(RecommendationService, '_story_continuity', return_value=(None, '')):
+            with patch.object(RecommendationService, '_story_sql', return_value=(None, '')):
                 result = RecommendationService.get_next_photo()
 
         assert result is not None

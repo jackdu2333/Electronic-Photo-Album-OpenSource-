@@ -150,6 +150,8 @@ body.admin-body {
     text-decoration: none;
     font-size: 16px;
     font-weight: 400;
+    min-height: 44px;
+    padding: 0 4px;
 }
 
 .ios-nav-action {
@@ -157,6 +159,10 @@ body.admin-body {
     text-decoration: none;
     font-size: 16px;
     font-weight: 400;
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+    padding: 0 2px;
 }
 
 .ios-nav-actions {
@@ -651,6 +657,73 @@ body.admin-body {
     cursor: not-allowed;
 }
 
+/* ============================================================
+   DIALOGS
+   ============================================================ */
+
+.ios-dialog {
+    width: min(92vw, 460px);
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-lg);
+    box-shadow: 0 24px 80px rgba(0, 0, 0, 0.28);
+}
+
+.ios-dialog::backdrop {
+    background: rgba(0, 0, 0, 0.42);
+    backdrop-filter: blur(4px);
+}
+
+.ios-dialog-content {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 22px;
+    color: var(--color-label1);
+}
+
+.ios-dialog-content h2,
+.ios-dialog-content p {
+    margin: 0;
+}
+
+.ios-dialog-content p {
+    color: var(--color-label3);
+    font-size: 14px;
+    line-height: 1.55;
+    overflow-wrap: anywhere;
+}
+
+.ios-dialog-content label {
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.ios-dialog-content input {
+    width: 100%;
+    min-height: 44px;
+    padding: 10px 12px;
+    border: 1px solid var(--app-border);
+    border-radius: var(--radius-sm);
+    font: inherit;
+}
+
+.ios-dialog-content input:focus {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 1px;
+}
+
+#folder-dialog-error {
+    color: var(--color-danger);
+}
+
+.ios-dialog-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 10px;
+    margin-top: 4px;
+}
+
 /* Link-style button (text only) */
 .ios-link-btn {
     background: none;
@@ -723,7 +796,26 @@ body.admin-body {
     opacity: 0;
     transform: translateY(16px) scale(0.96);
     transition: 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
-    white-space: nowrap;
+    width: fit-content;
+    max-width: min(92vw, 420px);
+    white-space: normal;
+    overflow-wrap: anywhere;
+    text-align: center;
+}
+
+@media screen and (max-width: 374px) {
+    .ios-nav-inner {
+        padding: 0 10px;
+    }
+
+    .ios-nav-title {
+        max-width: 38%;
+        font-size: 15px;
+    }
+
+    .ios-nav-actions {
+        gap: 8px;
+    }
 }
 
 .toast.show {

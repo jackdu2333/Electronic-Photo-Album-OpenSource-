@@ -8,41 +8,21 @@
 
 | 方式 | 适用场景 | 难度 | 推荐度 |
 |------|----------|------|--------|
-| Docker 部署 | 容器化环境、CI/CD | ⭐⭐ | ⭐⭐⭐⭐ |
-| **宝塔面板部署** | **阿里云/腾讯云云服务器** | **⭐⭐** | **⭐⭐⭐⭐⭐** |
-| 本地运行 | 开发测试、本地调试 | ⭐ | ⭐⭐⭐ |
-| Railway 云平台 | 快速原型、临时演示 | ⭐⭐⭐ | ⭐⭐ |
-| Render 云平台 | 个人项目、免费额度 | ⭐⭐⭐ | ⭐⭐ |
+| **Docker 部署** | **容器化环境、家用 NAS、CI/CD** | **⭐⭐** | **⭐⭐⭐⭐⭐** |
+| **Electron 桌面客户端** | **家庭 PC/Mac、旧电脑改造、直读本地相册** | **⭐** | **⭐⭐⭐⭐⭐** |
+| 宝塔面板部署 | 阿里云/腾讯云云服务器 | ⭐⭐ | ⭐⭐⭐⭐ |
+| 本地命令行运行 | 开发测试、本地调试 | ⭐ | ⭐⭐⭐ |
+| Railway / Render | 快速云端演示、免费配额 | ⭐⭐⭐ | ⭐⭐ |
 
 ---
 
-## 方式一：宝塔面板部署（家庭用户推荐）
-
-适用于阿里云、腾讯云等云服务器用户。
-
-**优势**：
-- ✅ 可视化界面管理
-- ✅ 自动 SSL 证书配置
-- ✅ Nginx 反向代理一键设置
-- ✅ 进程托管稳定
-
-**步骤概览**：
-1. 安装 Python 3.11
-2. 克隆项目
-3. 创建虚拟环境
-4. 配置环境变量
-5. 宝塔 Python 项目管理器添加项目
-6. Nginx 反向代理配置
-
-**详细步骤请参考**: [宝塔面板部署指南](Baota-deployment.md)
-
----
-
-## 方式二：Docker 部署（推荐）
+## 方式一：Docker 部署（推荐，全平台）
 
 ### 前置要求
 - Docker 20.10+
 - Docker Compose 2.0+
+
+> **💡 说明**：项目的 `Dockerfile` 采用现代多阶段构建（Node 22 自动编译 React 19 前端展示引擎并生成 `static/frame/`，随后在 Python 3.11 环境中组装服务），无需宿主机预装 Node.js 或手动构建前端。
 
 ### 步骤
 
@@ -95,11 +75,46 @@ docker-compose logs -f
 
 ---
 
-## 方式二：本地运行
+## 方式二：本地桌面客户端（家庭 PC / Mac 极简使用）
+
+适合希望把家中的 Mac Mini、旧笔记本或 Windows 迷你主机变成相框的用户。
+
+### 特色
+- 🚀 **内嵌后端**：桌面客户端内嵌 Flask 服务，首次启动全自动探测并配置 Python 虚拟环境与依赖。
+- 📂 **直读本地照片**：直接选择电脑现有的相片目录（通过 `DESKTOP_PHOTO_FOLDERS`），无需将成千上万张照片重复上传或拷贝。
+
+### 构建与运行
+
+1. 进入桌面端目录：
+```bash
+cd desktop
+npm install
+```
+
+2. 本地开发调试：
+```bash
+npm start
+```
+
+3. 打包安装包：
+```bash
+# macOS (DMG)
+npm run build
+
+# Windows (NSIS Installer)
+npm run build:win
+
+# Linux (AppImage / deb)
+npm run build:linux
+```
+
+---
+
+## 方式三：本地命令行运行（开发与调试）
 
 ### 前置要求
-- Python 3.9+
-- pip
+- Python 3.9+（推荐 3.11+）
+- Node.js 18+（用于构建前端 React 展示引擎）
 
 ### 步骤
 
@@ -109,18 +124,25 @@ git clone https://github.com/jackdu2333/Electronic-Photo-Album-OpenSource-.git
 cd Electronic-Photo-Album-OpenSource-
 ```
 
-#### 2. 创建虚拟环境（推荐）
+#### 2. 创建虚拟环境并安装 Python 依赖
 ```bash
 python -m venv venv
 source venv/bin/activate  # Linux/macOS
 # 或
 venv\Scripts\activate     # Windows
-```
 
-#### 3. 安装依赖
-```bash
 pip install -r requirements.txt
 ```
+
+#### 3. 构建前端 React 展示引擎
+```bash
+cd frontend
+npm install
+npm run build      # 打包生成 static/frame/ 资产
+cd ..
+```
+
+> **💡 前端引擎提示**：应用以 React 19 现代引擎呈现 20 套展示样式。旧展示模板与 `?engine=legacy` 回退已移除；若未构建前端资产，访问展示页将返回 503 明确提示，请务必先完成前端构建。
 
 #### 4. 配置环境变量
 ```bash
@@ -135,7 +157,7 @@ python app.py
 
 或使用 gunicorn（生产环境）：
 ```bash
-gunicorn --bind 0.0.0.0:5000 --workers 2 app:app
+gunicorn --bind 0.0.0.0:5000 --workers 3 --threads 4 --worker-class gthread app:app
 ```
 
 #### 6. 访问应用
@@ -143,7 +165,23 @@ gunicorn --bind 0.0.0.0:5000 --workers 2 app:app
 
 ---
 
-## 方式三：Railway 云平台部署
+## 方式四：宝塔面板部署（云服务器）
+
+适用于阿里云、腾讯云等云服务器用户。
+
+**步骤概览**：
+1. 安装 Python 3.11
+2. 克隆项目并构建前端 (`cd frontend && npm install && npm run build`)
+3. 创建虚拟环境与安装依赖
+4. 配置环境变量
+5. 宝塔 Python 项目管理器添加项目
+6. Nginx 反向代理配置
+
+**详细步骤请参考**: [宝塔面板部署指南](Baota-deployment.md)
+
+---
+
+## 方式五：Railway 云平台部署
 
 ### 步骤
 
@@ -174,7 +212,7 @@ Railway 会自动构建和部署，完成后会提供公网 URL
 
 ---
 
-## 方式四：Render 云平台部署
+## 方式六：Render 云平台部署
 
 ### 步骤
 
@@ -217,6 +255,9 @@ server {
         proxy_set_header X-Real-IP $remote_addr;
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto $scheme;
+        
+        # 允许上传大文件 (根据需要调整)
+        client_max_body_size 200M;
     }
 
     # 静态资源不经过认证层（重要！）

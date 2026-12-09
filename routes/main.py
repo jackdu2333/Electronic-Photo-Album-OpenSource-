@@ -3,14 +3,15 @@
 首页、登录页等基础页面
 """
 import time
+from pathlib import Path
 
 from flask import (
     Blueprint,
     current_app,
-    flash,
     make_response,
     redirect,
     render_template,
+    render_template_string,
     request,
     session,
     url_for,
@@ -18,6 +19,7 @@ from flask import (
 
 from auth import auth
 from config import config
+from services.theme_catalog import HOME_FORCED, frame_asset_urls, theme_by_id
 
 main_bp = Blueprint('main', __name__, url_prefix='/')
 
@@ -37,68 +39,65 @@ def _prefers_json_response() -> bool:
 @main_bp.route('/')
 def index():
     """
-    首页渲染
+    首页渲染。
 
-    认证由 auth.py 的 before_request 统一处理
-    支持主题切换：?theme=style1...style16（style5 已下线，自动兼容到 style4）
+    认证由 auth.py 的 before_request 统一处理。
+    展示主题仅支持 React 引擎。前端资源缺失时返回 503。
     """
-    # 获取主题偏好（URL 参数 > Session > 默认）
-    theme = request.args.get('theme') or session.get('theme', 'default')
-    if theme == 'style5':
-        theme = 'style4'
-
-    # 首页内置样式（style5 已下线）
-    home_style_map = {
-        'style1': 'style-1',
-        'style2': 'style-2',
-        'style3': 'style-3',
-        'style4': 'style-4',
-        'style6': 'style-6',
-    }
-
-    # 独立模板主题（7-16）
-    theme_templates = {
-        'style7': 'style7-zen.html',
-        'style8': 'style8-cyberpunk.html',
-        'style9': 'style9-japanese.html',
-        'style10': 'style10-nordic.html',
-        'style11': 'style11-vintage.html',
-        'style12': 'style12-floating.html',
-        'style13': 'style13-waterfall.html',
-        'style14': 'style14-panoramic.html',
-        'style15': 'style15-polaroid.html',
-                'style16': 'style16-gallery.html',
-        'style17': 'style17-french.html',
-        'style18': 'style18-prism.html',
-        'style19': 'style19-origami.html',
-        'style20': 'style20-vhs.html',
-        'style21': 'style21-bento.html',
-    }
-
-    forced_home_style = None
-
-    # 保存主题到 session
-    if theme in home_style_map or theme in theme_templates:
-        session['theme'] = theme
-
-    # 选择模板
-    if theme in home_style_map:
-        template_name = 'index.html'
-        forced_home_style = home_style_map[theme]
-    elif theme in theme_templates:
-        template_name = theme_templates[theme]
+    requested = request.args.get('theme') or session.get('theme', 'default')
+    theme = theme_by_id(requested)
+    if theme is None:
+        theme = theme_by_id('default') or {
+            'id': 'default',
+            'name': '经典默认',
+            'template': 'frame_app.html',
+            'engine': 'react',
+        }
     else:
-        template_name = 'index.html'
+        session['theme'] = theme['id']
 
+    assets = frame_asset_urls()
+    if not assets:
+        resp = make_response("React frontend assets not found. Please build frontend first.", 503)
+        resp.headers['Content-Type'] = 'text/plain; charset=utf-8'
+        return resp
+
+    username = session.get('_username', 'User')
+
+    forced_home_style = theme.get('home_style') if theme['id'] in HOME_FORCED else None
+    if theme['id'] == 'default':
+        forced_home_style = None
+
+    body_attrs = dict(theme.get('body_attrs') or {})
+    if theme['id'] == 'style16':
+        body_attrs.setdefault('data-photo-fit', 'contain')
+
+    styles, scripts = assets
     resp = make_response(render_template(
-        template_name,
-        username=session.get('_username', 'User'),
+        'frame_app.html',
+        theme=theme,
+        username=username,
         baby_name=config.BABY_NAME,
         baby_birthday=config.BABY_BIRTHDAY,
-        forced_home_style=forced_home_style
+        styles=styles,
+        scripts=scripts,
+        body_attrs=body_attrs,
+        forced_home_style=forced_home_style or '',
     ))
     resp.headers['Cache-Control'] = 'no-store'
+    resp.headers['X-Frame-Engine'] = 'react'
     return resp
+
+
+def _admin_shell_response():
+    """渲染 React 管理壳（static/frame/admin.html），构建产物缺失时返回 503 纯文本。"""
+    shell_path = Path(current_app.root_path) / 'static' / 'frame' / 'admin.html'
+    if not shell_path.is_file():
+        resp = make_response("Admin shell not found. Please build frontend first.", 503)
+        resp.headers['Content-Type'] = 'text/plain; charset=utf-8'
+        return resp
+    # 用 render_template_string 让壳里的 {{ csrf_token() }} 由服务端注入
+    return make_response(render_template_string(shell_path.read_text(encoding='utf-8')))
 
 
 @main_bp.route('/login', methods=['GET', 'POST'])
@@ -121,8 +120,7 @@ def login_page():
         if not username or not password:
             if _prefers_json_response():
                 return make_response({'success': False, 'error': '请输入用户名和密码'}, 400)
-            flash('请输入用户名和密码')
-            return render_template('login.html')
+            return redirect('/login?error=missing')
 
         # 验证用户凭证
         if auth.check_credentials(username, password):
@@ -140,11 +138,10 @@ def login_page():
             # 登录失败
             if _prefers_json_response():
                 return make_response({'success': False, 'error': '用户名或密码错误'}, 401)
-            flash('用户名或密码错误')
-            return render_template('login.html', error=True)
+            return redirect('/login?error=invalid')
 
     # GET 请求，显示登录表单
-    return render_template('login.html')
+    return _admin_shell_response()
 
 
 @main_bp.route('/logout', methods=['GET', 'POST'])
@@ -159,10 +156,23 @@ def logout():
 @main_bp.route('/admin')
 def admin_page():
     """管理后台首页（需要认证，由 auth.py 统一处理）"""
-    return render_template('admin.html')
+    return _admin_shell_response()
 
 
 @main_bp.route('/admin/manage')
 def manage_page():
     """相册管理页面（需要认证，由 auth.py 统一处理）"""
-    return render_template('manage.html')
+    return _admin_shell_response()
+
+
+@main_bp.route('/admin/ai')
+def ai_page():
+    """AI 整理与今日片单管理。"""
+    return _admin_shell_response()
+
+
+@main_bp.route('/ai')
+def ai_page_legacy_redirect():
+    """旧 AI 管理地址重定向（页面已迁移到 React 管理壳）。"""
+    from flask import redirect
+    return redirect('/admin/ai', code=301)

@@ -17,9 +17,10 @@ import logging
 import os
 from pathlib import Path
 
-from flask import Blueprint, abort, jsonify, request, send_file
+from flask import Blueprint, abort, current_app, jsonify, request, send_file
 
 from auth import auth
+from services.ai_service import AIError, approved_captions, final_content, save_final_content
 from services.photo_service import PhotoService
 
 logger = logging.getLogger(__name__)
@@ -78,6 +79,53 @@ def list_photos():
     return resp
 
 
+@photos_v3_bp.route('/gallery')
+def gallery_page():
+    """策展主题分页。不把整表元数据交给浏览器。"""
+    limit = request.args.get('limit', 24, type=int)
+    offset = request.args.get('offset', 0, type=int)
+    tag = request.args.get('tag', 'all') or 'all'
+    include_stats = request.args.get('stats', '0') == '1'
+    limit = 24 if limit is None or limit <= 0 else min(limit, 60)
+    offset = 0 if offset is None or offset < 0 else offset
+    payload = PhotoService.gallery_page(
+        tag=tag,
+        limit=limit,
+        offset=offset,
+        include_stats=include_stats,
+    )
+    resp = jsonify(payload)
+    resp.headers['Cache-Control'] = 'no-store'
+    return resp
+
+
+@photos_v3_bp.route('/photos/<photo_id>/thumb')
+def get_photo_thumb(photo_id):
+    """返回缓存缩略图。卡片不直接拉原图。"""
+    source = PhotoService.get_image_path(photo_id)
+    if not source or not os.path.isfile(source):
+        abort(404)
+
+    width = request.args.get('w', 480, type=int) or 480
+    width = max(160, min(width, 960))
+    cache_dir = Path(current_app.root_path) / 'cache' / 'thumbs'
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    target = cache_dir / f'{photo_id}_{width}.jpg'
+    source_mtime = os.path.getmtime(source)
+    if not target.is_file() or target.stat().st_mtime < source_mtime:
+        try:
+            from PIL import Image, ImageOps
+            with Image.open(source) as image:
+                image = ImageOps.exif_transpose(image)
+                image.thumbnail((width, width * 3))
+                image.convert('RGB').save(target, 'JPEG', quality=72, optimize=True)
+        except Exception as exc:
+            logger.warning('thumb failed for %s: %s', photo_id, exc)
+            return send_file(source, max_age=3600)
+
+    return send_file(target, mimetype='image/jpeg', max_age=86400)
+
+
 @photos_v3_bp.route('/photos/<photo_id>')
 def get_photo(photo_id):
     """
@@ -95,6 +143,60 @@ def get_photo(photo_id):
     resp = jsonify(photo)
     resp.headers['Cache-Control'] = 'no-store'
     return resp
+
+
+@photos_v3_bp.route('/photos/<photo_id>/captions')
+def get_photo_captions(photo_id):
+    """只读取已审核且启用的短句，不触发模型。"""
+    if not PhotoService.get_photo(photo_id):
+        abort(404)
+    resp = jsonify({'captions': approved_captions(photo_id)})
+    resp.headers['Cache-Control'] = 'no-store'
+    return resp
+
+
+@photos_v3_bp.route('/photos/<photo_id>/content', methods=['GET', 'POST'])
+def photo_content(photo_id):
+    """统一读写手动元数据与最终展示内容。"""
+    photo = PhotoService.get_photo(photo_id)
+    if not photo:
+        return jsonify({'error': '照片不存在'}), 404
+    if request.method == 'GET':
+        return jsonify({'photo': photo, 'content': final_content(photo_id)})
+
+    data = request.get_json(silent=True) or {}
+    date = data.get('date')
+    tags = data.get('tags')
+    note_title = data.get('note_title')
+    note_body = data.get('note_body')
+    if tags is not None and (not isinstance(tags, str) or len(tags) > 500):
+        return jsonify({'error': '标签长度不能超过500个字符'}), 400
+    if note_title is not None and (not isinstance(note_title, str) or len(note_title) > 200):
+        return jsonify({'error': '便签标题长度不能超过200个字符'}), 400
+    if note_body is not None and (not isinstance(note_body, str) or len(note_body) > 2000):
+        return jsonify({'error': '便签正文长度不能超过2000个字符'}), 400
+    if date:
+        from datetime import datetime as dt
+        try:
+            dt.strptime(date, '%Y-%m-%d')
+        except ValueError:
+            return jsonify({'error': '日期格式无效，应为 YYYY-MM-DD'}), 400
+
+    try:
+        content = save_final_content(
+            photo_id,
+            data.get('content_tags', []),
+            data.get('description', ''),
+            data.get('captions', []),
+            data.get('captions_enabled') is True,
+        )
+    except AIError as exc:
+        return jsonify({'error': str(exc)}), 400
+    if not PhotoService.update_metadata(
+        photo_id, date=date, tags=tags, note_title=note_title, note_body=note_body,
+    ):
+        return jsonify({'error': '照片不存在'}), 404
+    return jsonify({'photo': PhotoService.get_photo(photo_id), 'content': content})
 
 
 # ─────────────────────────────────────────────

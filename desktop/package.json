@@ -51,6 +51,7 @@
           "services/**/*",
           "templates/**/*",
           "static/**/*",
+          "shared/**/*",
           "models/**/*",
           ".env.example"
         ]

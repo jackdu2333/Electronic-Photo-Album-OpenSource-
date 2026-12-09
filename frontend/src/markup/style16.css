@@ -1,0 +1,438 @@
+:root {
+            color-scheme: dark;
+            --gold-1: #d4af37;
+            --gold-2: #f5d76e;
+            --ink-1: #0a1220;
+            --ink-2: #111f33;
+            --ink-3: #1a2d48;
+            --card-bg: rgba(11, 20, 34, 0.78);
+            --card-border: rgba(212, 175, 55, 0.28);
+            --muted: #97a4b8;
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            min-height: 100vh;
+            min-height: 100dvh;
+            font-family: "Noto Serif SC", "Songti SC", "SimSun", Georgia, serif;
+            color: #edf2fa;
+            background:
+                radial-gradient(circle at 14% 20%, rgba(212, 175, 55, 0.12), rgba(212, 175, 55, 0) 32%),
+                radial-gradient(circle at 86% 82%, rgba(88, 130, 190, 0.14), rgba(88, 130, 190, 0) 38%),
+                linear-gradient(130deg, var(--ink-1), var(--ink-2) 44%, var(--ink-3));
+            overflow-x: hidden;
+            padding-top: env(safe-area-inset-top);
+            padding-bottom: env(safe-area-inset-bottom);
+            padding-left: env(safe-area-inset-left);
+            padding-right: env(safe-area-inset-right);
+        }
+
+        .spotlight-cursor {
+            position: fixed;
+            width: 360px;
+            height: 360px;
+            border-radius: 50%;
+            pointer-events: none;
+            transform: translate(-50%, -50%);
+            z-index: 9999;
+            background: radial-gradient(circle, rgba(255, 255, 255, 0.14) 0%, rgba(255, 255, 255, 0) 72%);
+            mix-blend-mode: screen;
+            opacity: 0;
+            transition: opacity 0.25s ease;
+        }
+
+        .gallery-shell {
+            width: min(96vw, 2400px);
+            margin: 0 auto;
+            padding: clamp(26px, 2.5vw, 52px) clamp(14px, 1.8vw, 36px) clamp(32px, 3.2vw, 64px);
+        }
+
+        .gallery-head {
+            display: grid;
+            gap: 14px;
+            margin-bottom: clamp(26px, 2.4vw, 44px);
+        }
+
+        .gallery-title {
+            font-size: clamp(2rem, 2.4vw, 3.8rem);
+            letter-spacing: 0.13em;
+            /* 哑光金：去掉渐变字与发光，金色只留在字面上 */
+            color: var(--gold-1);
+        }
+
+        .gallery-subtitle {
+            font-size: clamp(0.95rem, 1vw, 1.35rem);
+            color: rgba(237, 242, 250, 0.76);
+            letter-spacing: 0.06em;
+        }
+
+        .gallery-toolbar {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .toolbar-chip {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            padding: 8px 14px;
+            border-radius: 999px;
+            background: rgba(5, 10, 18, 0.52);
+            border: 1px solid rgba(255, 255, 255, 0.18);
+            color: rgba(237, 242, 250, 0.92);
+            font-size: clamp(0.82rem, 0.84vw, 1.02rem);
+            letter-spacing: 0.04em;
+        }
+
+        .toolbar-chip strong {
+            color: var(--gold-2);
+            font-weight: 600;
+        }
+
+        .toolbar-btn {
+            border: 1px solid rgba(212, 175, 55, 0.45);
+            border-radius: 999px;
+            background: rgba(14, 25, 40, 0.86);
+            color: #f5edca;
+            padding: 8px 14px;
+            font-size: clamp(0.8rem, 0.82vw, 0.98rem);
+            letter-spacing: 0.04em;
+            cursor: pointer;
+            transition: transform 0.2s ease, background 0.25s ease;
+        }
+
+        .toolbar-btn:hover {
+            transform: translateY(-1px);
+            background: rgba(25, 41, 63, 0.95);
+        }
+
+        .gallery-grid {
+            display: grid;
+            grid-template-columns: repeat(1, minmax(0, 1fr));
+            gap: clamp(14px, 1.3vw, 26px);
+        }
+
+        @media (min-width: 640px) {
+            .gallery-grid {
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+            }
+        }
+
+        @media (min-width: 960px) {
+            .gallery-grid {
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+            }
+        }
+
+        @media (min-width: 1200px) {
+            .gallery-grid {
+                grid-template-columns: repeat(3, minmax(0, 1fr));
+            }
+        }
+
+        @media (min-width: 2100px) {
+            .gallery-grid {
+                grid-template-columns: repeat(4, minmax(0, 1fr));
+            }
+        }
+
+        @media (min-width: 3200px) {
+            .gallery-grid {
+                grid-template-columns: repeat(5, minmax(0, 1fr));
+            }
+        }
+
+        .artwork {
+            position: relative;
+            border-radius: 12px;
+            background: var(--card-bg);
+            border: none;
+            box-shadow: 0 14px 44px rgba(0, 0, 0, 0.28);
+            overflow: hidden;
+            transition: transform 0.35s ease, box-shadow 0.35s ease;
+        }
+
+        .artwork:hover,
+        .artwork.is-focus {
+            transform: translateY(-6px);
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.35), 0 0 28px rgba(212, 175, 55, 0.16);
+        }
+
+        .artwork-image-container {
+            position: relative;
+            margin: 12px 12px 0;
+            aspect-ratio: 4 / 3;
+            border-radius: 8px;
+            overflow: hidden;
+            background: rgba(8, 15, 24, 0.92);
+            --photo-bg: none;
+            --mouse-x: 50%;
+            --mouse-y: 50%;
+        }
+
+        @media (min-width: 2100px) {
+            .artwork-image-container {
+                aspect-ratio: 16 / 10;
+            }
+        }
+
+        @media (min-width: 3200px) {
+            .artwork-image-container {
+                aspect-ratio: 5 / 3;
+            }
+        }
+
+        .artwork-image-container::before {
+            content: "";
+            position: absolute;
+            inset: -8%;
+            backdrop-filter: blur(28px);
+            background: rgba(0,0,0,0.1);
+            transform: scale(1.1);
+            opacity: 0.72;
+        }
+
+        .artwork img {
+            position: relative;
+            z-index: 1;
+            width: 100%;
+            height: 100%;
+            object-fit: contain;
+            transition: transform 0.8s ease;
+        }
+
+        body[data-photo-fit="cover"] .artwork img {
+            object-fit: cover;
+        }
+
+        .artwork:hover img {
+            transform: scale(1.04);
+        }
+
+        .artwork-spotlight {
+            position: absolute;
+            inset: 0;
+            z-index: 2;
+            pointer-events: none;
+            background: radial-gradient(circle at var(--mouse-x) var(--mouse-y), rgba(255, 255, 255, 0.17) 0%, rgba(255, 255, 255, 0) 54%);
+        }
+
+        .artwork-info {
+            padding: 14px 16px 16px;
+            background: linear-gradient(to bottom, rgba(12, 22, 35, 0.86), rgba(8, 15, 24, 0.96));
+            display: grid;
+            gap: 9px;
+        }
+
+        .artwork-title {
+            color: #f6dc89;
+            font-size: clamp(1rem, 1.08vw, 1.45rem);
+            line-height: 1.25;
+            letter-spacing: 0.04em;
+            word-break: break-word;
+        }
+
+        .artwork-meta {
+            display: flex;
+            justify-content: space-between;
+            gap: 10px;
+            font-size: clamp(0.75rem, 0.8vw, 0.97rem);
+            color: var(--muted);
+        }
+
+        .artwork-artist,
+        .artwork-year {
+            flex: 1;
+            min-width: 0;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+            font-variant-numeric: tabular-nums;
+            letter-spacing: 0.04em;
+        }
+
+        .artwork-tags {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 6px;
+        }
+
+        .tag {
+            border-radius: 999px;
+            border: 1px solid rgba(130, 154, 188, 0.44);
+            background: rgba(19, 33, 52, 0.92);
+            color: #ced8e7;
+            font-size: clamp(0.75rem, 0.74vw, 0.86rem);
+            padding: 3px 9px;
+            letter-spacing: 0.02em;
+        }
+
+        .tag.muted {
+            border-color: rgba(151, 164, 184, 0.35);
+            color: rgba(173, 186, 206, 0.75);
+        }
+
+        .artwork-description {
+            color: rgba(220, 230, 243, 0.84);
+            font-size: clamp(0.82rem, 0.83vw, 1rem);
+            line-height: 1.5;
+            display: -webkit-box;
+            -webkit-box-orient: vertical;
+            -webkit-line-clamp: 2;
+            overflow: hidden;
+            max-height: 3em;
+            transition: max-height 0.35s ease;
+        }
+
+        .artwork:hover .artwork-description,
+        .artwork.is-focus .artwork-description {
+            -webkit-line-clamp: 5;
+            max-height: 7.5em;
+        }
+
+        .load-more-container {
+            display: flex;
+            justify-content: center;
+            margin-top: clamp(24px, 2.5vw, 48px);
+        }
+
+        .load-more-btn {
+            border: 1px solid rgba(212, 175, 55, 0.55);
+            border-radius: 999px;
+            background: rgba(15, 27, 42, 0.92);
+            color: #f5edca;
+            padding: 12px 24px;
+            font-size: clamp(0.88rem, 0.88vw, 1.02rem);
+            letter-spacing: 0.07em;
+            cursor: pointer;
+            transition: background 0.28s ease, transform 0.2s ease, opacity 0.2s ease;
+        }
+
+        .load-more-btn:hover:not(:disabled) {
+            transform: translateY(-1px);
+            background: rgba(31, 47, 67, 0.98);
+        }
+
+        .load-more-btn:disabled {
+            cursor: not-allowed;
+            opacity: 0.46;
+        }
+
+        .curation-empty-state {
+            margin: clamp(36px, 3vw, 72px) auto 0;
+            width: min(560px, 100%);
+            border-radius: 16px;
+            border: 1px solid rgba(255, 255, 255, 0.16);
+            background: rgba(12, 20, 34, 0.72);
+            padding: 24px;
+            text-align: center;
+            color: rgba(223, 232, 245, 0.82);
+            display: none;
+            line-height: 1.7;
+        }
+
+        body.reduce-motion .spotlight-cursor,
+        body.reduce-motion .artwork-spotlight {
+            display: none;
+        }
+
+        body.reduce-motion .artwork,
+        body.reduce-motion .artwork img,
+        body.reduce-motion .artwork-description {
+            transition: none;
+        }
+
+        @media (max-width: 780px) {
+            .gallery-toolbar {
+                gap: 8px;
+            }
+
+            .toolbar-chip,
+            .toolbar-btn,
+            .load-more-btn {
+                width: 100%;
+                justify-content: center;
+                text-align: center;
+            }
+
+            .artwork-meta {
+                flex-direction: column;
+                gap: 4px;
+            }
+        }
+
+        /* ==========================================================================
+           Style 16 艺术画廊 AI 短句排版：展签引语
+           ========================================================================== */
+        .artwork-ai-caption {
+            margin-top: 4px;
+            padding: 8px 12px;
+            background: rgba(212, 175, 55, 0.07);
+            border-left: 2px solid rgba(212, 175, 55, 0.65);
+            border-radius: 0 6px 6px 0;
+            display: flex;
+            align-items: flex-start;
+            gap: 4px;
+            box-shadow: inset 0 0 12px rgba(0, 0, 0, 0.2);
+            animation: galleryCaptionFadeIn 0.5s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        }
+
+        .artwork-ai-caption:empty,
+        .artwork-ai-caption[hidden] {
+            display: none !important;
+        }
+
+        .artwork-ai-caption .artwork-caption-mark {
+            color: #d4af37;
+            font-family: 'Playfair Display', 'Songti SC', serif;
+            font-size: 1.15em;
+            line-height: 1;
+            opacity: 0.85;
+            user-select: none;
+        }
+
+        .artwork-ai-caption .artwork-caption-text {
+            color: #f2e6cb;
+            font-family: 'Noto Serif SC', 'Songti SC', serif;
+            font-size: clamp(0.78rem, 0.82vw, 0.94rem);
+            line-height: 1.55;
+            font-style: italic;
+            letter-spacing: 0.04em;
+            word-break: break-word;
+        }
+
+        @keyframes galleryCaptionFadeIn {
+            from {
+                opacity: 0;
+                transform: translateY(4px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        /* ═══ 无障碍基线（uiteam 评审 P0-4/P1-7）：键盘焦点可见 + 动效减弱 ═══ */
+        :focus-visible {
+            outline: 2px solid #007AFF;
+            outline-offset: 2px;
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+
+            *,
+            *::before,
+            *::after {
+                animation-duration: 0.01ms !important;
+                animation-iteration-count: 1 !important;
+                transition-duration: 0.01ms !important;
+                scroll-behavior: auto !important;
+            }
+        }

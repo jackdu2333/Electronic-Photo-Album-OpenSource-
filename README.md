@@ -8,7 +8,9 @@
 
 一个开源的智能电子相框系统，支持照片幻灯片展示、留言板、智能推荐、多主题切换等功能。适合家庭使用，可将旧平板、电视或显示器改造成智能相框。
 
-> **最新版本**: v3.0.1 (2026-06-13) — Memory Curator 推荐引擎 + 本地桌面客户端
+**项目文档**：[文档导航](docs/README.md) · [产品发心、定位与设计原则](docs/product/01-产品发心定位与设计原则.md) · [照片风格与用户体验图鉴](docs/product/02-照片风格与用户体验图鉴.md)
+
+> **最新版本**: v3.2.0 (2026-09-29) — React 19 展示引擎 + 23 套全系主题 + 画册拼版/画廊展墙/记忆台现代策展 + 统一样式数据源
 
 ![Digital Photo Frame Demo](docs/images/preview.png)
 ![User Photo Frame Demo](docs/images/user_preview.png)
@@ -24,12 +26,14 @@
 - **自动压缩**: 上传时智能压缩至指定大小，4K 分辨率上限
 - **EXIF 保留**: 自动提取拍摄日期，保留照片元数据
 
-### 🎨 多主题 UI
+### 🎨 多主题与现代展示引擎
 
-- **三套主题可选**: 经典分栏 / 沉浸全屏 / 画廊展签
+- **23 套多样化展示风格**: 涵盖主屏系列（5套）、沉浸系列（15套）与策展系列（3套），沉浸系列新增画册拼版（Editorial）、画廊展墙（Gallery Wall）、自由记忆台（Memory Board），含 Hi-Fi黑胶、空间折光、建筑折纸、家庭录像带、生活便当、拍立得便签等丰富视觉
+- **现代前端架构**: 基于 React 19 + TypeScript + Vite 构建高性能渲染层，展示页统一采用 React 引擎，已移除旧 Jinja2 模板回退
+- **单源主题配置 (SSOT)**: 前后端统一由 `shared/themes.json` 与 `/api/theme` 驱动，菜单动态排序下发
 - **环境色自适应**: 从照片提取主色调，动态应用到 UI 面板
-- **隐藏式切换器**: 左上角唤出，选择保存至 localStorage
-- **移动端适配**: 横屏/竖屏独立优化规则
+- **统一样式切换器**: 左上角浮层快捷唤出，连续序号展示，支持键盘无障碍与快速切换
+- **大屏与移动端适配**: 横屏/竖屏自适应，大屏 4K 防烧屏优化与 Android TV 遥控切换
 
 ### 💬 互动功能
 
@@ -197,21 +201,28 @@ SLIDE_DURATION_SECONDS=300  # 每张展示时长（秒）
 
 ```
 digital-photo-frame/
-├── app.py                    # Flask 主应用
+├── app.py                    # Flask 主应用（双引擎路由调度）
 ├── config.py                 # 配置管理模块
 ├── auth.py                   # 认证与 Session 管理
-├── requirements.txt          # Python 依赖
-├── Dockerfile                # Docker 镜像构建
-├── docker-compose.yml        # Docker Compose 配置
+├── requirements.txt          # Python 生产依赖
+├── requirements-dev.txt      # Python 开发测试依赖
+├── Dockerfile                # 多阶段 Docker 构建（Node.js + Python）
+├── docker-compose.yml        # Docker Compose 生产编排
 ├── .env.example              # 环境变量模板
+├── frontend/                 # React 19 + TypeScript + Vite 现代展示引擎
+│   ├── src/                  # 前端源码（多风格渲染器、统一菜单、状态流）
+│   ├── package.json          # 前端依赖配置
+│   └── vite.config.ts        # Vite 打包配置（构建输出至 static/frame/）
+├── shared/                   # 前后端共享数据源
+│   └── themes.json           # 20 套主题配置单一事实源 (SSOT)
 ├── desktop/                  # Electron 桌面客户端
 │   ├── main.js               # 主进程（Flask 服务管理 + IPC）
-│   ├── preload.js             # 预加载脚本
-│   ├── renderer/              # 渲染进程页面
-│   └── package.json           # Electron 构建配置
+│   ├── preload.js            # 预加载脚本
+│   ├── renderer/             # 渲染进程页面
+│   └── package.json          # Electron 构建配置
 ├── routes/                   # API 路由模块
-│   ├── api.py                # 核心 API（天气、照片、状态）
-│   ├── health.py             # 健康检查接口
+│   ├── api.py                # 核心 API（天气、主题目录、照片、状态）
+│   ├── health.py             # Kubernetes 兼容健康检查接口
 │   ├── messages.py           # 留言板 API
 │   ├── photos_v3.py          # v3 照片源 API（CRUD + 图片读取）
 │   ├── recommendation.py     # 推荐算法路由
@@ -222,19 +233,28 @@ digital-photo-frame/
 │   ├── metadata.py           # 元数据服务
 │   ├── photo_index.py        # 照片索引服务（兼容层）
 │   ├── photo_service.py      # v3 统一照片服务
-│   ├── photo_source.py       # 照片源抽象层（桌面/上传/iOS）
-│   └── recommendation.py     # Memory Curator 推荐引擎
+│   ├── photo_source.py       # 照片源抽象层（桌面本地/上传导入）
+│   ├── recommendation.py     # Memory Curator 推荐引擎
+│   └── theme_catalog.py      # 主题清单与前端构建资产管理
 ├── templates/
-│   ├── index.html           # 主页面（相框展示，支持多主题）
-│   ├── admin.html           # 后台管理
-│   ├── login.html           # 登录页面
-│   └── manage.html          # 管理页面
+│   ├── frame_app.html        # React 19 现代展示引擎母版
+│   ├── index.html            # 主页面（传统 Jinja2 兼容回退）
+│   ├── admin.html            # 后台管理
+│   ├── login.html            # 登录页面
+│   └── manage.html           # 相册整理与源管理页面
 ├── static/
-│   ├── script.js            # 前端 JavaScript（环境色提取）
-│   ├── style.css            # 样式表
-│   └── photos/              # 照片存储目录
-├── data/                    # 数据持久化目录（Docker）
-└── docs/                    # 文档目录
+│   ├── frame/                # React 前端构建产物 (manifest.json, js, css)
+│   ├── script.js             # 传统页面脚本
+│   ├── style.css             # 样式表
+│   └── photos/               # 照片存储目录
+├── data/                     # 数据持久化目录（Docker 卷挂载）
+└── docs/                     # 项目文档目录
+    ├── README.md             # 文档导航与定位
+    ├── product/              # 产品方向、风格体验与需求规格
+    ├── reviews/              # 按基线保存的评审报告
+    ├── history/              # 旧版本方案与交接记录
+    ├── deployment.md         # 部署指南（Docker、本地、桌面端、云平台）
+    └── configuration.md      # 完整配置参数说明
 ```
 
 ---
@@ -261,6 +281,20 @@ digital-photo-frame/
 - **播放历史**：`photo_play_history` 表记录频道、理由、时间
 - **向后兼容**：旧数据自动迁移 v3 字段，前端无感切换
 
+### 🎨 20 套展示风格体系
+
+系统支持 **20 套独立展示主题**，划分为三大系列：
+
+- **主屏系列**：适合常亮摆放与基础家庭信息同屏
+  - `style1` 经典相框（居中信息布局）、`style2` 沉浸相框（右下浮动信息卡，默认）、`style3` 艺术展签、`style4` 悬浮卡片、`style6` 极简留白
+- **沉浸系列**：单图强化、氛围营造与轻交互
+  - `style7` 日式禅意、`style8` 赛博朋克、`style9` 和风木质、`style10` 北欧极简、`style11` 复古胶片、`style12` 悬浮画框
+  - `style16` 艺术画廊、`style17` Hi-Fi 黑胶唱片（唱片封套与复古仪表）、`style18` 空间折光光轨（3D 棱镜折光与环形时间轨）、`style19` 建筑折纸双平面（景深错位与建筑留白）、`style20` 家庭录像带（REC 取景器与走带时间码）、`style21` 生活便当（磁贴网格）
+- **策展系列**：多图流动与叙事交互
+  - `style13` 瀑布流、`style14` 全景卷轴、`style15` 拍立得便签墙
+
+所有主题统一由 `shared/themes.json` 维护，支持 URL 参数快速预览（如 `/?theme=style20`）；展示页已全面切为 React 引擎，旧模板与 `?engine=legacy` 回退已移除。
+
 ### 环境色自适应主题
 
 从当前照片提取主色调，动态应用到 UI 面板：
@@ -272,11 +306,6 @@ digital-photo-frame/
 3. 混合预设配色生成主题变量
 4. 应用到 CSS 自定义属性
 ```
-
-**支持主题**：
-- `style-2`: 沉浸全屏相框风（默认）
-- `style-4`: Floating Glass 浮空玻璃卡片
-- `style-6`: Poster 海报风格
 
 ### 图片处理流程
 
@@ -329,24 +358,33 @@ A: 备份以下文件：
 ### 本地开发环境
 
 ```bash
-# 安装依赖
+# 1. 安装后端 Python 依赖
 pip install -r requirements.txt
 pip install -r requirements-dev.txt
 
-# 开发模式运行
+# 2. 安装并构建前端 React 展示引擎
+cd frontend
+npm install
+npm run build      # 打包产物至 static/frame/
+cd ..
+
+# 3. 开发模式启动应用
 export FLASK_DEBUG=true
 python app.py
 
-# 运行测试（95 tests）
+# 4. 运行全量测试套件（100 tests passed）
 pytest -v
 ```
 
-### 代码格式化
+### 代码格式化与质量检查
 
 ```bash
-# 格式化代码
+# 后端格式化与检查
 black .
 ruff check .
+
+# 前端类型检查
+cd frontend && npm run typecheck && cd ..
 ```
 
 ---
@@ -354,6 +392,16 @@ ruff check .
 ## 📝 更新日志
 
 详见 [CHANGELOG.md](CHANGELOG.md)
+
+### v3.1.0 (2026-09-29)
+
+**React 现代展示引擎与 20 套全系主题**：
+- 🚀 **React 19 + TS + Vite 重构**：展示层全面采用现代组件化架构，展示页纯 React 渲染，已移除旧 Jinja2 模板回退
+- 🎨 **20 套主题全系成型**：扩充并规范 Style 1~4、Style 6~21，覆盖主屏系列（5套）、沉浸系列（12套）与策展系列（3套），新增 Style 17（Hi-Fi黑胶唱片）、Style 18（空间折光光轨）、Style 19（建筑折纸双平面）、Style 20（家庭录像带）、Style 21（生活便当）
+- 🏛️ **主题单源治理 (SSOT)**：所有主题清单、分组与展示排序统一收敛于 `shared/themes.json`，由 `services/theme_catalog.py` 与 `/api/theme` 提供动态能力，统一样式菜单自动响应
+- 🔒 **照片读写全面收口**：读写、缩略图与索引查询统一至 `PhotoService`，补齐 v3 上传记录、遥控切图与主题偏好持久化
+- ♿ **真实性与无障碍质量加固**：清除天气与日期的虚构占位，修复键盘 Tab 焦点不可见、提升低对比度文本、规范 `<main>` 语义结构
+- 🧪 **测试扩充**：自动化测试套件扩充至 100 项，保持 100% 通过率
 
 ### v3.0.1 (2026-06-13)
 

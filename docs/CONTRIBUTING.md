@@ -47,43 +47,68 @@ git checkout -b feature/amazing-feature
 
 ## 开发环境设置
 
-### 1. 创建虚拟环境
+### 1. 后端 Python 环境设置
 
 ```bash
+# 创建虚拟环境
 python -m venv venv
 source venv/bin/activate  # Linux/macOS
+# 或
 venv\Scripts\activate     # Windows
+
+# 安装核心依赖与开发依赖
+pip install -r requirements.txt
+pip install -r requirements-dev.txt
 ```
 
-### 2. 安装开发依赖
+### 2. 前端 React 展示引擎设置
 
 ```bash
-pip install -e ".[dev]"
+cd frontend
+npm install
+npm run build      # 打包生成 static/frame/ 静态资产
+cd ..
 ```
 
-### 3. 运行应用
+### 3. 运行本地开发服务
 
 ```bash
+export FLASK_DEBUG=true
 python app.py
 ```
 
+访问 `http://localhost:5000` 即可预览相框。
+
 ---
 
-## 代码规范
+## 代码规范与质量验证
 
 ### Python 代码风格
 
-本项目使用以下工具进行代码格式化：
+本项目使用以下工具进行 Python 代码质量把控：
 
 ```bash
 # 格式化代码
 black .
 
-# 代码检查
+# 静态代码检查
 ruff check .
 
-# 运行测试
-pytest
+# 运行项目现有测试
+pytest -v
+```
+
+### 前端 TypeScript / React 规范
+
+```bash
+cd frontend
+
+# 类型检查与编译校验
+npm run typecheck
+
+# 生产环境打包构建
+npm run build
+cd ..
 ```
 
 ### 代码风格指南
@@ -246,9 +271,14 @@ pytest --cov=app --cov-report=html
 
 ```
 docs/
-├── README.md              # 主文档
-├── deployment.md          # 部署指南
-├── configuration.md       # 配置说明
+├── README.md             # 项目文档导航与定位
+├── product/              # 产品纲领、风格体验与需求规格
+├── reviews/              # 按日期保存的评审证据
+├── history/              # 旧版本方案与交接记录
+├── deployment.md          # 部署指南（Docker / 本地 / 桌面端 / 宝塔等）
+├── configuration.md       # 配置与环境变量详细说明
+├── auth.md                # 认证、密码安全与用户管理说明
+├── Baota-deployment.md    # 宝塔面板专属部署指南
 └── CONTRIBUTING.md        # 贡献指南（本文档）
 ```
 

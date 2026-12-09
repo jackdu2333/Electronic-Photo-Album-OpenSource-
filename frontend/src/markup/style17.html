@@ -1,0 +1,41 @@
+<div class="vinyl-layout">
+        <!-- 控制台面板 -->
+        <aside class="vinyl-console">
+            <div>
+                <div class="vu-meter-header">
+                    <span class="vu-levels" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+                    <span class="vu-badge">HI-FI SOUNDSCAPE • VOL 33</span>
+                    <span class="vu-badge" id="weather-temp">--°C ☀️</span>
+                </div>
+                <div class="nixie-time" id="clock-time">--:--</div>
+                <div class="nixie-date" id="clock-date">----.----.----</div>
+            </div>
+
+            <!-- 旋转黑胶唱片区 -->
+            <div class="turntable-deck">
+                <div class="vinyl-disc">
+                    <div class="vinyl-label">
+                        <img id="vinyl-label-img" src="" alt="label">
+                    </div>
+                    <div class="vinyl-spindle"></div>
+                </div>
+            </div>
+
+            <div id="chat-messages" style="font-size:13px; opacity:0.8; line-height:1.5;">
+                <div>♫ 采样来自记忆深处的旋律</div>
+            </div>
+        </aside>
+
+        <!-- 唱片封套大图 -->
+        <main class="album-sleeve-stage">
+            <div class="album-jacket" id="slideshow-container">
+                <img id="bg-img" class="album-bg-blur" src="" alt="bg">
+                <img id="main-img" class="album-art-main" src="" alt="photo">
+            </div>
+
+            <div class="vinyl-controls">
+                <button onclick="prevImage()" aria-label="上一张">❮</button>
+                <button onclick="nextImage()" aria-label="下一张">❯</button>
+            </div>
+        </main>
+    </div>

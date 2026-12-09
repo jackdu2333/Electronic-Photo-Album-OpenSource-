@@ -29,6 +29,8 @@ services:
       - WEATHER_LAT=${WEATHER_LAT:-31.3041}
       - WEATHER_LON=${WEATHER_LON:-120.5954}
       - WEATHER_ENABLED=${WEATHER_ENABLED:-true}
+      - AI_TIMEZONE=${AI_TIMEZONE:-Asia/Shanghai}
+      - AI_CREDENTIALS_FILE=/app/data/ai_credentials.json
       - TAG_WEIGHTS=${TAG_WEIGHTS:-宝宝：1.8，露营：1.5，旅行：1.3}
       - SLIDE_DURATION_SECONDS=${SLIDE_DURATION_SECONDS:-300}
     healthcheck:

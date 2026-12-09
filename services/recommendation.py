@@ -5,12 +5,8 @@ V3.0 Memory Curator 多频道推荐引擎
 频道配比（默认）：
   今日回忆 20% | 好久不见 20% | 小故事 20% | 高光时刻 25% | 随缘漫游 15%
 
-核心改进（Round 1）：
-  - v3 字段兼容（id, display_url, source_type）
-  - missing=true 过滤
-  - 播放冷却池（最近 N 张不重复）
-  - recommend_channel / recommend_reason 可解释推荐
-  - view_count 按 id 更新
+播放路径按频道做索引查询，不把整本相册载入 Python，也不逐张 strptime。
+下面按照片池计算的频道函数只留给既有统计测试，播放不再调用。
 """
 import logging
 import random
@@ -123,95 +119,301 @@ class RecommendationService:
         """
         获取下一张推荐照片（V3.0 Memory Curator）
 
+        强制展示按 url 点查。其余频道各自查询，不读取全表到 Python。
+
         Returns:
             照片字典（含 v3 字段 + recommend_channel + recommend_reason）
             或 None（无可用照片）
         """
         import time
 
-        # ── 延迟导入避免循环依赖 ────────────────────────
-        from services.photo_service import PhotoService
-
-        photo_index = None  # 延迟加载
-
-        # ── 0. 强制展示逻辑（优先级最高）──────────────
         cur_force_img, cur_force_expiry = get_force_show_state()
         if cur_force_img and time.time() < cur_force_expiry:
-            photo_index = PhotoService.get_photo_index()
-            for p in photo_index:
-                if p['url'] == cur_force_img:
-                    result = RecommendationService._format_result(
-                        p, 'forced', '强制展示'
-                    )
-                    logger.info(f"[强制展示] 命中：{cur_force_img}")
-                    return result
+            forced = PhotoDAO.get_by_url(cur_force_img)
+            if forced and not forced.get('missing'):
+                logger.info(f"[强制展示] 命中：{cur_force_img}")
+                return RecommendationService._format_result(forced, 'forced', '强制展示')
             clear_force_show()
         elif cur_force_img:
             clear_force_show()
 
-        # ── 1. 加载照片索引（已过滤 missing=true）───────
-        if photo_index is None:
-            photo_index = PhotoService.get_photo_index()
-        if not photo_index:
+        cooled_ids = get_recent_played_ids(COOLDOWN_SIZE)
+        try:
+            available = PhotoDAO.count_available()
+        except Exception as e:
+            logger.warning(f"推荐候选计数失败: {e}")
+            return None
+        if available <= 0:
             logger.warning("Photo index is empty")
             return None
 
-        # ── 2. 冷却池：获取最近播放过的照片 ─────────────
-        cooled_ids = set(get_recent_played_ids(COOLDOWN_SIZE))
-
-        # 过滤冷却池中的照片
-        pool = [p for p in photo_index
-                if RecommendationService._photo_key(p) not in cooled_ids]
-
-        # 冷却池过滤后为空则回退到全量（避免卡死）
-        if not pool:
+        exclude = cooled_ids
+        if exclude and PhotoDAO.count_available(exclude) <= 0:
             logger.info("[冷却池] 全量冷却，回退到完整照片池")
-            pool = photo_index
+            exclude = []
 
-        # ── 3. 频道路由分发 ─────────────────────────────
         channel = RecommendationService._pick_channel()
-
-        photo, reason = None, ''
-
-        if channel == CHANNEL_TODAY_MEMORY:
-            photo, reason = RecommendationService._today_memory(pool)
-        elif channel == CHANNEL_LONG_TIME_NO_SEE:
-            photo, reason = RecommendationService._long_time_no_see(pool)
-        elif channel == CHANNEL_STORY:
-            photo, reason = RecommendationService._story_continuity(pool, photo_index)
-        elif channel == CHANNEL_HIGHLIGHTS:
-            photo, reason = RecommendationService._highlights(pool)
-        # CHANNEL_RANDOM 或其他未知频道都走随缘漫游
-
-        # 频道失败或未匹配，降级到随缘漫游
+        photo, reason = RecommendationService._select_channel(channel, exclude)
         if not photo:
-            photo, reason = RecommendationService._random_roam(pool)
-            channel = CHANNEL_RANDOM  # 同步频道标记，避免 record_play / result 标错频道
+            photo, reason = RecommendationService._select_channel(CHANNEL_RANDOM, exclude)
+            channel = CHANNEL_RANDOM
 
-        if photo:
-            pid = RecommendationService._photo_key(photo)
-            record_play(pid, channel, reason)
+        if not photo:
+            logger.warning("All channels failed to select a photo")
+            return None
 
-            # 按 id 更新 view_count（兼容无 id 的旧数据）
+        record_play(RecommendationService._photo_key(photo), channel, reason)
+        try:
+            if photo.get('id'):
+                PhotoDAO.increment_view_count_by_id(photo['id'])
+            elif photo.get('url'):
+                PhotoDAO.increment_view_count(photo['url'])
+        except Exception as e:
+            logger.warning(f"view_count 更新失败（非致命）: {e}")
+
+        if random.randint(1, 100) == 1:
             try:
-                if photo.get('id'):
-                    PhotoDAO.increment_view_count_by_id(photo['id'])
-                else:
-                    PhotoDAO.increment_view_count(photo['url'])
-            except Exception as e:
-                logger.warning(f"view_count 更新失败（非致命）: {e}")
+                PhotoDAO.cleanup_play_history(PLAY_HISTORY_KEEP_DAYS)
+            except Exception:
+                pass
 
-            # 定期清理过期播放历史（每 100 次推荐清理一次）
-            if random.randint(1, 100) == 1:
-                try:
-                    PhotoDAO.cleanup_play_history(PLAY_HISTORY_KEEP_DAYS)
-                except Exception:
-                    pass
+        photo.pop('median_vc', None)
+        return RecommendationService._format_result(photo, channel, reason)
 
-            return RecommendationService._format_result(photo, channel, reason)
+    @staticmethod
+    def _select_channel(channel: str, exclude_keys: List[str]) -> tuple:
+        try:
+            if channel == CHANNEL_TODAY_MEMORY:
+                return RecommendationService._today_memory_sql(exclude_keys)
+            if channel == CHANNEL_LONG_TIME_NO_SEE:
+                return RecommendationService._long_time_sql(exclude_keys)
+            if channel == CHANNEL_STORY:
+                return RecommendationService._story_sql(exclude_keys)
+            if channel == CHANNEL_HIGHLIGHTS:
+                return RecommendationService._highlights_sql(exclude_keys)
+            return RecommendationService._random_sql(exclude_keys)
+        except Exception as e:
+            logger.warning(f"频道 {channel} 查询失败: {e}")
+            return None, ''
 
-        logger.warning("All channels failed to select a photo")
-        return None
+    @staticmethod
+    def anniversary_factor_sql(today: datetime) -> tuple:
+        """同一年的月日距离。非法日期（含非闰年 2 月 29 日）不加权。
+
+        口径与旧实现一致：把月日换到今年的零点，再和带时刻的现在相减，
+        取 timedelta.days 的绝对值。负数向下取整，所以不是单纯的日历日差。
+        """
+        today_text = today.strftime('%Y-%m-%d %H:%M:%S')
+        year = today.year
+        sql = """
+            CASE
+                WHEN date IS NULL OR length(date) != 10 THEN 1.0
+                WHEN substr(date, 5, 1) != '-' OR substr(date, 8, 1) != '-' THEN 1.0
+                WHEN printf('%04d-', ?) || substr(date, 6, 5)
+                     != date(printf('%04d-', ?) || substr(date, 6, 5)) THEN 1.0
+                WHEN abs(
+                    CAST((julianday(printf('%04d-', ?) || substr(date, 6, 5)) - julianday(?)) AS INT)
+                    - (
+                        (julianday(printf('%04d-', ?) || substr(date, 6, 5)) - julianday(?))
+                        < CAST((julianday(printf('%04d-', ?) || substr(date, 6, 5)) - julianday(?)) AS INT)
+                    )
+                ) <= ?
+                THEN 3.0
+                ELSE 1.0
+            END
+        """
+        params = [
+            year, year,
+            year, today_text,
+            year, today_text,
+            year, today_text,
+            ANNIVERSARY_WINDOW_DAYS,
+        ]
+        return sql, params
+
+    @staticmethod
+    def _today_weight_sql(today: datetime) -> tuple:
+        factor_sql, factor_params = RecommendationService.anniversary_factor_sql(today)
+        current_month = today.month
+        prev_month = 12 if current_month == 1 else current_month - 1
+        next_month = 1 if current_month == 12 else current_month + 1
+        sql = f"""
+            MAX(
+                COALESCE(weight, 1.0)
+                * CASE
+                    WHEN month IS NULL THEN ?
+                    WHEN month = ? THEN ?
+                    WHEN month = ? OR month = ? THEN ?
+                    ELSE ?
+                  END
+                * ({factor_sql}),
+                0.01
+            )
+        """
+        params = [
+            _seasonal_weights.get('none', 0.5),
+            current_month,
+            _seasonal_weights.get('current', 2.0),
+            prev_month,
+            next_month,
+            _seasonal_weights.get('adjacent', 1.5),
+            _seasonal_weights.get('other', 1.0),
+            *factor_params,
+        ]
+        return sql, params
+
+    @staticmethod
+    def _is_anniversary(date_str: Optional[str], today: datetime) -> bool:
+        if not date_str:
+            return False
+        try:
+            photographed = datetime.strptime(date_str, '%Y-%m-%d')
+            day_diff = abs((photographed.replace(year=today.year) - today).days)
+        except (ValueError, OverflowError):
+            return False
+        return day_diff <= ANNIVERSARY_WINDOW_DAYS
+
+    @staticmethod
+    def _today_memory_sql(exclude_keys: List[str]) -> tuple:
+        today = datetime.now()
+        weight_sql, weight_params = RecommendationService._today_weight_sql(today)
+        selected = PhotoDAO.sample_weighted(
+            "date IS NOT NULL AND date != ''",
+            [],
+            weight_sql,
+            weight_params,
+            exclude_keys,
+        )
+        if not selected:
+            return None, ''
+        reason = '往年今天' if RecommendationService._is_anniversary(selected.get('date'), today) else '这个季节的回忆'
+        return selected, reason
+
+    @staticmethod
+    def _long_time_sql(exclude_keys: List[str]) -> tuple:
+        cutoff = (datetime.now() - timedelta(days=_deep_sea_years_threshold * 365)).strftime('%Y-%m-%d')
+        selected = PhotoDAO.pick_long_unseen(cutoff, exclude_keys)
+        if selected:
+            return selected, '好久不见'
+        selected = PhotoDAO.pick_low_view_uniform(exclude_keys)
+        if not selected:
+            return None, ''
+        return selected, '很久没看到这张了'
+
+    @staticmethod
+    def _like_tag(tag: str) -> str:
+        from services.database import tag_like_pattern
+        return tag_like_pattern(tag)
+
+    @staticmethod
+    def _story_reason(last_tags: str, last_month: Optional[int], selected: Dict[str, Any]) -> str:
+        reason = '同一组回忆'
+        selected_tags = selected.get('tags') or ''
+        if last_tags and selected_tags:
+            shared = set(last_tags.split('，')) & set(selected_tags.split('，'))
+            shared.discard('')
+            if shared:
+                return '同一段旅行'
+        elif last_month and selected.get('month') == last_month:
+            return '同一个季节'
+        return reason
+
+    @staticmethod
+    def _story_sql(exclude_keys: List[str]) -> tuple:
+        try:
+            last_play = PhotoDAO.get_last_played()
+        except Exception:
+            last_play = None
+        if not last_play:
+            return None, ''
+
+        last_id = last_play.get('photo_id') or ''
+        last_photo = PhotoDAO.get_by_id(last_id) if last_id else None
+        if last_photo is None and last_id:
+            last_photo = PhotoDAO.get_by_url(last_id)
+        # 旧播放索引已经排除 missing，锚点缺失时小故事直接放弃。
+        if not last_photo or last_photo.get('missing'):
+            return None, ''
+
+        last_tags = last_photo.get('tags') or ''
+        last_month = last_photo.get('month')
+        tags = [tag for tag in last_tags.split('，') if tag]
+        if not tags and not last_month:
+            return None, ''
+
+        match_clauses = []
+        match_params: List[Any] = []
+        if last_month:
+            match_clauses.append("month = ?")
+            match_params.append(last_month)
+        for tag in tags:
+            match_clauses.append("('，' || COALESCE(tags, '') || '，') LIKE ? ESCAPE '\\'")
+            match_params.append(RecommendationService._like_tag(tag))
+
+        where_sql = "(" + " OR ".join(match_clauses) + f") AND {PhotoDAO._photo_key_sql()} != ?"
+        where_params = match_params + [last_id]
+
+        if tags:
+            tag_sql = "(" + " OR ".join(
+                ["('，' || COALESCE(tags, '') || '，') LIKE ? ESCAPE '\\'"] * len(tags)
+            ) + ")"
+            tag_params = [RecommendationService._like_tag(tag) for tag in tags]
+        else:
+            tag_sql = "0"
+            tag_params = []
+        if last_month:
+            month_sql = "(month = ?)"
+            month_params = [last_month]
+        else:
+            month_sql = "0"
+            month_params = []
+        weight_sql = f"""
+            MAX(
+                COALESCE(weight, 1.0)
+                * CASE WHEN {tag_sql} THEN 2.0 ELSE 1.0 END
+                * CASE WHEN {month_sql} THEN 1.5 ELSE 1.0 END,
+                0.01
+            )
+        """
+        selected = PhotoDAO.sample_weighted(
+            where_sql,
+            where_params,
+            weight_sql,
+            tag_params + month_params,
+            exclude_keys,
+        )
+        if not selected:
+            return None, ''
+        return selected, RecommendationService._story_reason(last_tags, last_month, selected)
+
+    @staticmethod
+    def _highlights_sql(exclude_keys: List[str]) -> tuple:
+        selected = PhotoDAO.sample_weighted(
+            "1 = 1",
+            [],
+            "MAX(COALESCE(weight, 1.0) * COALESCE(weight, 1.0), 0.01)",
+            [],
+            exclude_keys,
+        )
+        if not selected:
+            return None, ''
+        weight = selected.get('weight')
+        if weight is None:
+            weight = 1.0
+        reason = '高光时刻' if weight > 1.5 else '温馨瞬间'
+        return selected, reason
+
+    @staticmethod
+    def _random_sql(exclude_keys: List[str]) -> tuple:
+        selected = PhotoDAO.sample_random_roam(exclude_keys)
+        if not selected:
+            return None, ''
+        median_vc = selected.pop('median_vc', 0) or 0
+        view_count = selected.get('view_count')
+        if view_count is None:
+            view_count = 0
+        reason = '随机惊喜' if view_count < max(median_vc, 3) else '随缘漫游'
+        return selected, reason
 
     # ══════════════════════════════════════════════════════
     #  频道路由
@@ -233,225 +435,6 @@ class RecommendationService:
     #  频道实现
     # ══════════════════════════════════════════════════════
 
-    @staticmethod
-    def _today_memory(pool: List[Dict]) -> tuple:
-        """
-        今日回忆频道：往年今天、同月季节照片加权
-
-        Returns:
-            (photo, reason) 或 (None, '')
-        """
-        today = datetime.now()
-        current_month = today.month
-
-        # 筛选有日期的照片
-        dated = [p for p in pool if p.get('date')]
-        if not dated:
-            return None, ''
-
-        weights = []
-        for p in dated:
-            w = p.get('weight', 1.0) * RecommendationService._get_seasonal_weight(
-                p.get('month'), current_month
-            )
-
-            # 周年加权：日期在今天前后 ANNIVERSARY_WINDOW_DAYS 天内
-            try:
-                pdate = datetime.strptime(p['date'], '%Y-%m-%d')
-                day_diff = abs(pdate.replace(year=today.year) - today).days
-                if day_diff <= ANNIVERSARY_WINDOW_DAYS:
-                    w *= 3.0  # 往年今天强加权
-            except (ValueError, OverflowError):
-                pass
-
-            weights.append(max(w, 0.01))
-
-        selected = random.choices(dated, weights=weights, k=1)[0]
-
-        # 生成推荐理由
-        reason = '这个季节的回忆'
-        if selected.get('date'):
-            try:
-                pdate = datetime.strptime(selected['date'], '%Y-%m-%d')
-                day_diff = abs(pdate.replace(year=today.year) - today).days
-                if day_diff <= ANNIVERSARY_WINDOW_DAYS:
-                    reason = '往年今天'
-            except (ValueError, OverflowError):
-                pass
-
-        return selected, reason
-
-    @staticmethod
-    def _long_time_no_see(pool: List[Dict]) -> tuple:
-        """
-        好久不见频道：深海打捞 + 低 view_count 优先
-
-        Returns:
-            (photo, reason) 或 (None, '')
-        """
-        cutoff_date = (
-            datetime.now() - timedelta(days=_deep_sea_years_threshold * 365)
-        ).strftime('%Y-%m-%d')
-
-        # 优先选老照片（date <= cutoff）中 view_count 最低的
-        old_photos = [p for p in pool
-                      if p.get('date') and p['date'] <= cutoff_date]
-
-        if old_photos:
-            # 按 view_count 升序，从最低的一批中随机选取
-            min_vc = min(p.get('view_count', 0) for p in old_photos)
-            candidates = [p for p in old_photos if p.get('view_count', 0) <= min_vc + 1]
-            selected = random.choice(candidates)
-            return selected, '好久不见'
-
-        # 无老照片，从全池选 view_count 较低的
-        if pool:
-            view_counts = [p.get('view_count', 0) for p in pool]
-            median_vc = sorted(view_counts)[len(view_counts) // 2]
-            candidates = [p for p in pool if p.get('view_count', 0) <= median_vc]
-            if not candidates:
-                candidates = pool
-            selected = random.choice(candidates)
-            return selected, '很久没看到这张了'
-
-        return None, ''
-
-    @staticmethod
-    def _story_continuity(pool: List[Dict], full_index: Optional[List[Dict]] = None) -> tuple:
-        """
-        小故事频道：根据最近播放照片延续同标签 / 同月份故事
-
-        Args:
-            pool: 冷却池过滤后的候选照片
-            full_index: 完整照片索引（用于查找上一张照片，避免重复查库）
-
-        Returns:
-            (photo, reason) 或 (None, '')
-        """
-        try:
-            last_play = PhotoDAO.get_last_played()
-        except Exception:
-            last_play = None
-
-        if not last_play:
-            return None, ''
-
-        last_id = last_play.get('photo_id', '')
-        last_photo = None
-
-        # 在完整索引中查找上一张（pool 可能已过滤掉它）
-        search_index = full_index
-        if search_index is None:
-            from services.photo_service import PhotoService
-            search_index = PhotoService.get_photo_index()
-        for p in search_index:
-            if RecommendationService._photo_key(p) == last_id:
-                last_photo = p
-                break
-
-        if not last_photo:
-            return None, ''
-
-        last_tags = last_photo.get('tags', '')
-        last_month = last_photo.get('month')
-
-        if not last_tags and last_month is None:
-            return None, ''
-
-        # 找出与上一张有共同标签或月份的照片
-        candidates = []
-        weights = []
-        for p in pool:
-            if RecommendationService._photo_key(p) == last_id:
-                continue  # 跳过自身
-
-            w = p.get('weight', 1.0)
-            boosted = False
-
-            if last_tags and p.get('tags'):
-                shared = set(last_tags.split('，')) & set(p['tags'].split('，'))
-                shared -= {''}
-                if shared:
-                    w *= 2.0
-                    boosted = True
-
-            if last_month and p.get('month') == last_month:
-                w *= 1.5
-                boosted = True
-
-            if boosted:
-                candidates.append(p)
-                weights.append(max(w, 0.01))
-
-        if not candidates:
-            return None, ''
-
-        selected = random.choices(candidates, weights=weights, k=1)[0]
-
-        reason = '同一组回忆'
-        if last_tags and selected.get('tags'):
-            shared = set(last_tags.split('，')) & set(selected['tags'].split('，'))
-            shared -= {''}
-            if shared:
-                reason = '同一段旅行'
-        elif last_month and selected.get('month') == last_month:
-            reason = '同一个季节'
-
-        return selected, reason
-
-    @staticmethod
-    def _highlights(pool: List[Dict]) -> tuple:
-        """
-        高光时刻频道：高权重标签照片优先
-
-        Returns:
-            (photo, reason) 或 (None, '')
-        """
-        if not pool:
-            return None, ''
-
-        weights = [
-            max(p.get('weight', 1.0) ** 2, 0.01)  # 平方放大权重差异
-            for p in pool
-        ]
-
-        selected = random.choices(pool, weights=weights, k=1)[0]
-        reason = '高光时刻' if selected.get('weight', 1.0) > 1.5 else '温馨瞬间'
-
-        return selected, reason
-
-    @staticmethod
-    def _random_roam(pool: List[Dict]) -> tuple:
-        """
-        随缘漫游频道：随机 + 低曝光轻微补偿
-
-        Returns:
-            (photo, reason) 或 (None, '')
-        """
-        if not pool:
-            return None, ''
-
-        # 低曝光补偿：view_count 低于中位数的照片获得加权
-        view_counts = [p.get('view_count', 0) for p in pool]
-        median_vc = sorted(view_counts)[len(view_counts) // 2] if view_counts else 0
-
-        weights = []
-        for p in pool:
-            w = p.get('weight', 1.0)
-            if p.get('view_count', 0) < median_vc:
-                w *= 1.3  # 低曝光轻微补偿
-            weights.append(max(w, 0.01))
-
-        selected = random.choices(pool, weights=weights, k=1)[0]
-
-        if selected.get('view_count', 0) < max(median_vc, 3):
-            reason = '随机惊喜'
-        else:
-            reason = '随缘漫游'
-
-        return selected, reason
-
-    # ══════════════════════════════════════════════════════
     #  辅助方法
     # ══════════════════════════════════════════════════════
 
@@ -488,28 +471,3 @@ class RecommendationService:
             'recommend_reason': reason,
         }
 
-    @staticmethod
-    def _get_seasonal_weight(photo_month: Optional[int], current_month: int) -> float:
-        """
-        计算季节权重
-
-        Args:
-            photo_month: 照片拍摄月份
-            current_month: 当前月份
-
-        Returns:
-            季节权重系数
-        """
-        if photo_month is None:
-            return _seasonal_weights.get('none', 0.5)
-
-        if photo_month == current_month:
-            return _seasonal_weights.get('current', 2.0)
-
-        prev_month = 12 if current_month == 1 else current_month - 1
-        next_month = 1 if current_month == 12 else current_month + 1
-
-        if photo_month == prev_month or photo_month == next_month:
-            return _seasonal_weights.get('adjacent', 1.5)
-
-        return _seasonal_weights.get('other', 1.0)

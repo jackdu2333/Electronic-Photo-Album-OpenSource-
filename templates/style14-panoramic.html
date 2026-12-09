@@ -111,6 +111,15 @@
             opacity: 1;
         }
 
+        @media (hover: none), (pointer: coarse) {
+            .photo-label {
+                opacity: 1;
+                max-width: calc(100% - 24px);
+                overflow: hidden;
+                text-overflow: ellipsis;
+            }
+        }
+
         .scroll-hint {
             position: fixed;
             bottom: 2rem;
@@ -458,5 +467,6 @@
         });
     </script>
     <script src="{{ url_for('static', filename='unified-style-menu.js') }}?v=2"></script>
+    <script src="{{ url_for('static', filename='tv-remote.js') }}?v=1"></script>
 </body>
 </html>

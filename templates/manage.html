@@ -270,6 +270,8 @@
             justify-content: space-between;
             align-items: center;
             border-top: 1px solid var(--app-border, #e5e5e5);
+            gap: 8px;
+            flex-wrap: wrap;
         }
 
         .remove-btn {
@@ -307,6 +309,45 @@
             cursor: not-allowed;
         }
 
+        .edit-content-btn {
+            background: #fff;
+            border: 1px solid var(--primary);
+            color: var(--primary);
+            padding: 7px 12px;
+            border-radius: 6px;
+            font-size: 12px;
+            cursor: pointer;
+        }
+
+        #content-dialog {
+            width: min(720px, calc(100vw - 24px));
+            max-height: calc(100vh - 24px);
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            padding: 0;
+            box-shadow: 0 24px 70px rgba(20, 35, 55, 0.28);
+        }
+
+        #content-dialog::backdrop { background: rgba(20, 30, 42, 0.62); }
+
+        .content-dialog-inner { padding: 22px; overflow: auto; max-height: calc(100vh - 24px); }
+        .content-dialog-head { display: flex; gap: 14px; align-items: center; margin-bottom: 18px; }
+        .content-dialog-head img { width: 112px; height: 84px; object-fit: cover; background: #eee; border-radius: 6px; }
+        .content-dialog-head h2 { margin: 0 0 5px; font-size: 19px; }
+        .content-status { color: var(--text-sub); font-size: 12px; }
+        .content-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 13px; }
+        .content-fields .wide { grid-column: 1 / -1; }
+        .content-fields input:not([type="checkbox"]), .content-fields textarea {
+            width: 100%; padding: 9px 10px; border: 1px solid var(--border); border-radius: 6px;
+            font: inherit; color: var(--text-main); background: #fff;
+        }
+        .content-fields textarea { min-height: 78px; resize: vertical; }
+        .content-check { display: inline-flex; align-items: center; gap: 8px; color: var(--text-main); font-size: 13px; text-transform: none; }
+        .content-dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; }
+        .content-dialog-actions button { min-height: 38px; padding: 8px 15px; border-radius: 6px; cursor: pointer; }
+        #content-cancel { background: #fff; border: 1px solid var(--border); }
+        #content-save { background: var(--primary); color: #fff; border: 1px solid var(--primary); }
+
         /* --- Footer / Load More --- */
         .load-more-container {
             text-align: center;
@@ -341,6 +382,7 @@
             left: 50%;
             transform: translateX(-50%);
             z-index: 10000;
+            width: min(92vw, 420px);
         }
 
         .toast {
@@ -353,6 +395,10 @@
             transform: translateY(20px);
             transition: all 0.3s;
             font-size: 14px;
+            max-width: min(92vw, 420px);
+            white-space: normal;
+            overflow-wrap: anywhere;
+            text-align: center;
         }
 
         .toast.show {
@@ -430,6 +476,7 @@
             }
 
             .remove-btn,
+            .edit-content-btn,
             .save-btn {
                 width: 100%;
                 text-align: center;
@@ -442,6 +489,11 @@
                 padding: 20px;
                 /* More breathing room */
             }
+
+            .content-fields { grid-template-columns: 1fr; }
+            .content-fields .wide { grid-column: auto; }
+            .content-dialog-head { align-items: flex-start; }
+            .content-dialog-head img { width: 92px; height: 72px; }
         }
     </style>
 </head>
@@ -475,6 +527,29 @@
         <button id="load-more-btn" class="load-more-btn">加载更多</button>
     </div>
 
+    <dialog id="content-dialog">
+        <div class="content-dialog-inner">
+            <div class="content-dialog-head">
+                <img id="content-image" alt="当前照片">
+                <div><h2>完整编辑</h2><div id="content-status" class="content-status"></div></div>
+            </div>
+            <div class="content-fields">
+                <label class="form-group">拍摄日期<input id="content-date" type="date"></label>
+                <label class="form-group">相册标签<input id="content-tags" type="text" placeholder="用逗号分隔"></label>
+                <label class="form-group wide">便签标题<input id="content-note-title" type="text" maxlength="200"></label>
+                <label class="form-group wide">便签正文<textarea id="content-note-body" maxlength="2000"></textarea></label>
+                <label class="form-group wide">画面标签<input id="content-scene-tags" type="text" placeholder="用逗号分隔，最多8个"></label>
+                <label class="form-group wide">场景描述<textarea id="content-description" maxlength="120"></textarea></label>
+                <label class="form-group wide">展示短句（每行一句，最多5句）<textarea id="content-captions" rows="5"></textarea></label>
+                <label class="content-check wide"><input id="content-enabled" type="checkbox">在相框中显示短句</label>
+            </div>
+            <div class="content-dialog-actions">
+                <button id="content-cancel" type="button">取消</button>
+                <button id="content-save" type="button">保存完整内容</button>
+            </div>
+        </div>
+    </dialog>
+
     <div id="toast-container"></div>
 
     <script>
@@ -489,6 +564,8 @@
         const loadMoreBtn = document.getElementById('load-more-btn');
         const searchInput = document.getElementById('search-input');
         const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
+        const contentDialog = document.getElementById('content-dialog');
+        let contentPhoto = null;
 
         function photoStaticUrl(filename) {
             return '/static/photos/' + String(filename || '')
@@ -687,6 +764,7 @@
         function createPhotoCard(photo) {
             const div = document.createElement('div');
             div.className = 'photo-card';
+            if (photo.id) div.dataset.photoId = photo.id;
 
             // Format existing date if present (YYYY-MM-DD)
             let yy = '', mm = '', dd = '';
@@ -810,7 +888,14 @@
                 window.savePhoto(photo, saveBtn);
             });
 
+            const editContentBtn = document.createElement('button');
+            editContentBtn.type = 'button';
+            editContentBtn.className = 'edit-content-btn';
+            editContentBtn.textContent = '完整编辑';
+            editContentBtn.addEventListener('click', () => window.openContentEditor(photo, editContentBtn));
+
             actionRow.appendChild(removeBtn);
+            actionRow.appendChild(editContentBtn);
             actionRow.appendChild(saveBtn);
 
             cardBody.appendChild(fileName);
@@ -844,6 +929,78 @@
 
             grid.appendChild(div);
         }
+
+        window.openContentEditor = async function (photo, btn) {
+            if (!photo.id) {
+                showToast('旧数据请先重新扫描后编辑', 'error');
+                return;
+            }
+            const originalText = btn.textContent;
+            btn.disabled = true;
+            btn.textContent = '...';
+            try {
+                const res = await fetch(`/api/photos/${photo.id}/content`, { credentials: 'same-origin' });
+                const data = await res.json();
+                if (!res.ok) throw new Error(data.error || '加载失败');
+                contentPhoto = photo;
+                const finalContent = data.content;
+                document.getElementById('content-image').src = getPhotoDisplayUrl(data.photo);
+                document.getElementById('content-date').value = data.photo.date || '';
+                document.getElementById('content-tags').value = data.photo.tags || '';
+                document.getElementById('content-note-title').value = data.photo.note_title || '';
+                document.getElementById('content-note-body').value = data.photo.note_body || '';
+                document.getElementById('content-scene-tags').value = (finalContent.tags || []).join('，');
+                document.getElementById('content-description').value = finalContent.description || '';
+                document.getElementById('content-captions').value = (finalContent.captions || []).join('\n');
+                document.getElementById('content-enabled').checked = finalContent.captions_enabled;
+                const sourceName = {none: '未整理', ai: 'AI 生成', reviewed: 'AI 生成 · 人工调整', manual: '人工创建'}[finalContent.source] || finalContent.source;
+                document.getElementById('content-status').textContent = sourceName + (finalContent.model ? ' · ' + finalContent.model : '');
+                contentDialog.showModal();
+            } catch (err) {
+                showToast(err.message || '加载失败', 'error');
+            } finally {
+                btn.disabled = false;
+                btn.textContent = originalText;
+            }
+        };
+
+        document.getElementById('content-cancel').addEventListener('click', () => contentDialog.close());
+        document.getElementById('content-save').addEventListener('click', async () => {
+            if (!contentPhoto) return;
+            const saveBtn = document.getElementById('content-save');
+            const originalText = saveBtn.textContent;
+            saveBtn.disabled = true;
+            saveBtn.textContent = '保存中…';
+            const splitValues = (value) => value.split(/[\n，,]/).map(item => item.trim()).filter(Boolean);
+            try {
+                const res = await fetch(`/api/photos/${contentPhoto.id}/content`, {
+                    method: 'POST',
+                    credentials: 'same-origin',
+                    headers: {'Content-Type': 'application/json', 'X-CSRFToken': csrfToken},
+                    body: JSON.stringify({
+                        date: document.getElementById('content-date').value || null,
+                        tags: document.getElementById('content-tags').value,
+                        note_title: document.getElementById('content-note-title').value.trim(),
+                        note_body: document.getElementById('content-note-body').value.trim(),
+                        content_tags: splitValues(document.getElementById('content-scene-tags').value),
+                        description: document.getElementById('content-description').value.trim(),
+                        captions: document.getElementById('content-captions').value.split('\n').map(item => item.trim()).filter(Boolean),
+                        captions_enabled: document.getElementById('content-enabled').checked,
+                    }),
+                });
+                const data = await res.json();
+                if (!res.ok) throw new Error(data.error || '保存失败');
+                Object.assign(contentPhoto, data.photo);
+                contentDialog.close();
+                showToast('照片内容已保存', 'success');
+                applyFilters();
+            } catch (err) {
+                showToast(err.message || '保存失败', 'error');
+            } finally {
+                saveBtn.disabled = false;
+                saveBtn.textContent = originalText;
+            }
+        });
 
         // 4. Save Logic (v3.0: 使用 /api/photos/<id>/metadata)
         window.savePhoto = async function (photo, btn) {

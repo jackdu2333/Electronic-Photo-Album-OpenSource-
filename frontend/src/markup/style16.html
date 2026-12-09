@@ -1,0 +1,38 @@
+<div class="spotlight-cursor"></div>
+
+    <main class="gallery-shell">
+        <header class="gallery-head">
+            <h1 class="gallery-title">光影典藏馆</h1>
+            <p class="gallery-subtitle">以真实照片元数据生成展签，更适合大屏持续展陈</p>
+            <div class="gallery-toolbar">
+                <span class="toolbar-chip"><strong id="photoCount">0 / 0</strong> 已展出</span>
+                <button class="toolbar-btn" id="fitToggleBtn" type="button">画面模式：完整显示</button>
+                <button class="toolbar-btn" id="autoToggleBtn" type="button">自动扩展：开启</button>
+            </div>
+        </header>
+
+        <section class="gallery-grid" id="gallery" aria-live="polite"></section>
+        <div class="curation-empty-state" id="emptyState">还没有可展示的照片。请先上传一些图片，然后刷新页面查看展陈效果。</div>
+
+        <div class="load-more-container">
+            <button class="load-more-btn" id="loadMoreBtn" type="button">加载更多作品</button>
+        </div>
+    </main>
+
+    <template id="artworkTemplate">
+        <article class="artwork">
+            <div class="artwork-image-container">
+                <img src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==" alt="照片" loading="lazy" decoding="async">
+                <div class="artwork-spotlight"></div>
+            </div>
+            <div class="artwork-info">
+                <h3 class="artwork-title"></h3>
+                <div class="artwork-meta">
+                    <span class="artwork-artist"></span>
+                    <span class="artwork-year"></span>
+                </div>
+                <div class="artwork-tags"></div>
+                <div class="artwork-description"></div>
+            </div>
+        </article>
+    </template>

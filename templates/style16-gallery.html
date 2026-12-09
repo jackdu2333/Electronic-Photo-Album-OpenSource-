@@ -457,14 +457,6 @@
                 document.body.classList.add('reduce-motion');
             }
 
-            const fallbackNarratives = [
-                '光与影在这一刻交织，留下了时间最温柔的纹理。',
-                '细节被安静收藏，远看是风景，近看是当下。',
-                '这一帧记录了情绪与空间的呼吸，适合慢慢观看。',
-                '画面中的留白让故事继续生长，像一段未写完的诗。',
-                '镜头把日常抬升为展品，平凡因此有了仪式感。'
-            ];
-
             let photos = [];
             let renderedCount = 0;
             let fitMode = 'contain';
@@ -545,9 +537,8 @@
 
             function buildDescription(photo, index) {
                 const noteBody = String(photo.note_body || '').trim();
-                if (noteBody) return noteBody;
-
-                return fallbackNarratives[index % fallbackNarratives.length];
+                // 无备注时展示空状态，不注入编造叙述
+                return noteBody || '暂无备注';
             }
 
             function setCardSpotlight(card) {
@@ -785,5 +776,6 @@
         });
     </script>
     <script src="{{ url_for('static', filename='unified-style-menu.js') }}?v=2"></script>
+    <script src="{{ url_for('static', filename='tv-remote.js') }}?v=1"></script>
 </body>
 </html>

@@ -1,0 +1,502 @@
+:root {
+            --zen-paper: #f4f0e8;
+            --zen-card: #faf7f1;
+            --zen-ink: #2a2622;
+            --zen-ink-soft: #6e6356;
+            --zen-wood: #8c775e;
+            --zen-vermilion: #b83b2e;
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            width: 100%;
+            height: 100vh;
+            height: 100dvh;
+            margin: 0;
+            font-family: "Noto Serif SC", "Noto Serif JP", "Songti SC", "STSong", "Hiragino Mincho ProN", Georgia, serif;
+            background-color: var(--zen-paper);
+            /* 宣纸温润纤维纹理与床之间柔光 */
+            background-image:
+                radial-gradient(ellipse 75% 70% at 54% 48%, rgba(255, 252, 244, 0.72), transparent 68%),
+                radial-gradient(rgba(140, 119, 94, 0.045) 1px, transparent 1px),
+                radial-gradient(rgba(140, 119, 94, 0.025) 1px, transparent 1px);
+            background-size: 100% 100%, 22px 22px, 44px 44px;
+            background-position: 0 0, 0 0, 11px 11px;
+            color: var(--zen-ink);
+            color-scheme: light;
+            overflow: hidden;
+            padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+        }
+
+        /* 和室床之间（Tokonoma）三区稳健布局 */
+        .tokonoma-stage {
+            width: 100%;
+            height: 100%;
+            padding: clamp(32px, 5vh, 64px) clamp(36px, 5.5vw, 88px);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: clamp(24px, 4vw, 64px);
+        }
+
+        /* 左侧：墨韵时刻与朱砂闲章 */
+        .info-panel {
+            flex: 0 0 clamp(220px, 21vw, 310px);
+            height: 100%;
+            max-height: 640px;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            align-items: flex-start;
+        }
+
+        .info-main {
+            width: 100%;
+        }
+
+        .time {
+            font-size: clamp(54px, 6.2vw, 104px);
+            font-weight: 300;
+            color: var(--zen-ink);
+            letter-spacing: 0.06em;
+            line-height: 0.96;
+            font-variant-numeric: tabular-nums;
+            text-shadow: none !important;
+        }
+
+        .divider {
+            width: 56px;
+            height: 1px;
+            background: linear-gradient(90deg, var(--zen-wood), transparent);
+            margin: 26px 0 20px;
+            opacity: 0.65;
+        }
+
+        .date {
+            font-size: 15px;
+            color: var(--zen-ink-soft);
+            letter-spacing: 0.16em;
+            font-variant-numeric: tabular-nums;
+            margin-bottom: 16px;
+        }
+
+        .weather {
+            display: inline-flex;
+            align-items: center;
+            gap: 10px;
+            font-size: 18px;
+            color: var(--zen-ink-soft);
+            font-variant-numeric: tabular-nums;
+        }
+
+        .weather-icon {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            color: var(--zen-wood);
+        }
+
+        .weather-icon svg {
+            width: 22px;
+            height: 22px;
+        }
+
+        /* 真实双框朱砂印章（保留克制的盖章落印动效） */
+        .seal {
+            width: clamp(64px, 5vw, 76px);
+            height: clamp(64px, 5vw, 76px);
+            background: var(--zen-vermilion);
+            border-radius: 4px;
+            padding: 4px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            opacity: 0.88;
+            box-shadow: 0 6px 18px rgba(184, 59, 46, 0.24);
+            animation: sealStamp 0.9s cubic-bezier(0.34, 1.56, 0.64, 1) 0.5s both;
+        }
+
+        @keyframes sealStamp {
+            from { opacity: 0; transform: scale(1.45) rotate(-5deg); }
+            to { opacity: 0.88; transform: scale(1) rotate(0deg); }
+        }
+
+        body.has-salvaged-photo .seal {
+            box-shadow: 0 8px 24px rgba(184, 59, 46, 0.36);
+        }
+
+        .seal-inner {
+            width: 100%;
+            height: 100%;
+            border: 1.5px solid rgba(250, 247, 241, 0.82);
+            border-radius: 2px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .seal-text {
+            color: var(--zen-card);
+            font-size: clamp(20px, 1.6vw, 25px);
+            font-weight: 400;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            line-height: 1.05;
+            gap: 2px;
+        }
+
+        /* 中央：悟り之窓（圆形和室障子圆窗） */
+        .hero-cluster {
+            flex: 1;
+            min-width: 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: clamp(24px, 3.6vw, 56px);
+        }
+
+        .photo-frame {
+            position: relative;
+            width: min(clamp(320px, 42vw, 680px), 74vh);
+            aspect-ratio: 1;
+            border-radius: 50%;
+            padding: 12px;
+            overflow: hidden;
+            background: var(--zen-card);
+            box-shadow:
+                0 34px 86px rgba(96, 78, 56, 0.18),
+                0 8px 22px rgba(96, 78, 56, 0.10);
+            border: 1px solid rgba(140, 119, 94, 0.28);
+            flex-shrink: 0;
+        }
+
+        .photo-frame img {
+            display: block;
+            width: 100%;
+            height: 100%;
+            border-radius: 50%;
+            object-fit: cover;
+            filter: sepia(0.06) contrast(0.98);
+            box-shadow: inset 0 0 0 1px rgba(140, 119, 94, 0.22);
+            transition: filter 0.45s ease;
+        }
+
+        body.has-salvaged-photo .photo-frame::after {
+            content: '';
+            position: absolute;
+            inset: 0;
+            border-radius: 50%;
+            background: radial-gradient(circle at 50% 40%, rgba(255, 255, 255, 0.04), rgba(76, 50, 28, 0.18) 74%);
+            pointer-events: none;
+        }
+
+        body.has-salvaged-photo .photo-frame img {
+            filter: sepia(0.24) contrast(0.94) brightness(0.95);
+        }
+
+        .memory-salvage-tag {
+            position: absolute;
+            left: 50%;
+            bottom: 7%;
+            transform: translateX(-50%);
+            padding: 7px 16px;
+            border-radius: 999px;
+            background: rgba(184, 59, 46, 0.90);
+            color: #fff;
+            font-size: 12px;
+            letter-spacing: 0.22em;
+            box-shadow: 0 8px 20px rgba(184, 59, 46, 0.26);
+            white-space: nowrap;
+        }
+
+        /* 右侧：正统和纸短册（Tanzaku，双细线装裱，告别圆角毛玻璃） */
+        .zen-tag {
+            flex-shrink: 0;
+            width: clamp(102px, 7.6vw, 130px);
+            height: clamp(380px, 60vh, 580px);
+            padding: 6px;
+            border-radius: 2px;
+            background: var(--zen-card);
+            border: 1px solid rgba(140, 119, 94, 0.26);
+            box-shadow:
+                0 18px 46px rgba(96, 78, 56, 0.12),
+                0 4px 12px rgba(96, 78, 56, 0.06);
+        }
+
+        .zen-tag-inner {
+            width: 100%;
+            height: 100%;
+            padding: 18px 12px;
+            border: 1px solid rgba(140, 119, 94, 0.18);
+            display: grid;
+            grid-template-rows: minmax(26px, auto) 1px minmax(0, 1fr) 1px minmax(52px, auto);
+            justify-items: center;
+            align-items: center;
+            row-gap: 14px;
+        }
+
+        .zen-greeting {
+            writing-mode: horizontal-tb;
+            font-size: clamp(13px, 0.96vw, 16px);
+            color: var(--zen-ink-soft);
+            letter-spacing: 0.22em;
+            white-space: nowrap;
+            text-align: center;
+            padding-left: 0.22em;
+        }
+
+        .zen-quote {
+            writing-mode: vertical-rl;
+            text-orientation: mixed;
+            font-size: clamp(16px, 1.18vw, 21px);
+            line-height: 1.78;
+            color: var(--zen-ink);
+            letter-spacing: 0.08em;
+            white-space: normal;
+            overflow-wrap: anywhere;
+            overflow: hidden;
+            width: max-content;
+            max-width: 100%;
+            height: 100%;
+            text-align: center;
+        }
+
+        .zen-meta {
+            display: grid;
+            grid-template-columns: 1fr;
+            row-gap: 6px;
+            width: 100%;
+            text-align: center;
+        }
+
+        .zen-meta-item {
+            font-size: 12px;
+            color: var(--zen-ink-soft);
+            letter-spacing: 0.06em;
+            line-height: 1.45;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .zen-separator {
+            width: 72%;
+            height: 1px;
+            background: linear-gradient(to right, transparent, rgba(140, 119, 94, 0.42), transparent);
+        }
+
+        /* 翻页按钮：雅化为和风淡墨折角控件 */
+        #unified-photo-nav {
+            right: 28px !important;
+            bottom: 24px !important;
+            gap: 12px !important;
+        }
+
+        #unified-photo-nav button {
+            width: 40px !important;
+            height: 40px !important;
+            border-radius: 50% !important;
+            border: 1px solid rgba(139, 115, 85, 0.25) !important;
+            background: rgba(250, 248, 244, 0.72) !important;
+            color: #7B6854 !important;
+            font-size: 16px !important;
+            opacity: 0.35 !important;
+            transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1) !important;
+            backdrop-filter: blur(4px) !important;
+            box-shadow: 0 4px 12px rgba(92, 75, 55, 0.08) !important;
+        }
+
+        #unified-photo-nav:hover button,
+        #unified-photo-nav button:hover:not(:disabled) {
+            opacity: 0.92 !important;
+            background: rgba(253, 251, 247, 0.95) !important;
+            border-color: rgba(139, 115, 85, 0.45) !important;
+            color: #3E3226 !important;
+            transform: translateY(-2px) !important;
+            box-shadow: 0 8px 20px rgba(92, 75, 55, 0.15) !important;
+        }
+
+        #unified-photo-nav button:disabled {
+            opacity: 0.12 !important;
+            cursor: not-allowed !important;
+        }
+
+        @media (max-width: 1120px) {
+            .tokonoma-stage {
+                padding: 28px 32px;
+                gap: 24px;
+            }
+
+            .info-panel {
+                flex: 0 0 210px;
+            }
+
+            .photo-frame {
+                width: min(clamp(280px, 40vw, 500px), 68vh);
+            }
+        }
+
+        @media (max-width: 800px) {
+            .tokonoma-stage {
+                flex-direction: column;
+                justify-content: space-between;
+                padding: 20px 18px 24px;
+                gap: 14px;
+            }
+
+            .info-panel {
+                flex: none;
+                width: 100%;
+                height: auto;
+                flex-direction: row;
+                align-items: center;
+            }
+
+            .info-main {
+                width: auto;
+            }
+
+            .time {
+                font-size: 46px;
+            }
+
+            .divider {
+                margin: 10px 0 8px;
+                width: 40px;
+            }
+
+            .date {
+                font-size: 13px;
+                margin-bottom: 6px;
+            }
+
+            .weather {
+                font-size: 15px;
+            }
+
+            .seal {
+                width: 54px;
+                height: 54px;
+            }
+
+            .seal-text {
+                font-size: 18px;
+            }
+
+            .hero-cluster {
+                width: 100%;
+                justify-content: center;
+                gap: 14px;
+            }
+
+            .photo-frame {
+                width: min(58vw, 300px);
+                padding: 8px;
+                box-shadow: 0 20px 48px rgba(96, 78, 56, 0.16);
+            }
+
+            .zen-tag {
+                width: min(24vw, 96px);
+                height: min(52vh, 420px);
+            }
+
+            .zen-tag-inner {
+                padding: 12px 8px;
+                row-gap: 10px;
+            }
+
+            .zen-quote {
+                font-size: 14.5px;
+                line-height: 1.55;
+            }
+
+            .zen-meta-item {
+                font-size: 11px;
+            }
+        }
+
+        /* Style 7 日式禅意 AI 短句排版：禅意宣纸竖排 */
+        .zen-ai-caption {
+            position: absolute;
+            right: clamp(18px, 3.5vw, 36px);
+            top: 50%;
+            transform: translateY(-50%);
+            z-index: 10;
+            pointer-events: none;
+            writing-mode: vertical-rl;
+            text-orientation: upright;
+            background: rgba(250, 248, 244, 0.94);
+            background-image: radial-gradient(rgba(139, 115, 85, 0.05) 1px, transparent 1px);
+            background-size: 6px 6px;
+            border: 1px solid rgba(139, 115, 85, 0.35);
+            border-radius: 4px;
+            box-shadow: 0 12px 36px rgba(45, 32, 20, 0.32), inset 0 0 0 1px rgba(255, 255, 255, 0.85);
+            padding: clamp(14px, 2vh, 22px) clamp(8px, 1vw, 12px);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 8px;
+            max-height: 72%;
+            opacity: 0;
+            animation: zenCaptionFadeIn 0.6s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        }
+
+        .zen-ai-caption:empty,
+        .zen-ai-caption[hidden] {
+            display: none !important;
+        }
+
+        .zen-ai-caption .zen-caption-badge {
+            writing-mode: horizontal-tb;
+            display: inline-block;
+            padding: 2px 5px;
+            border-radius: 2px;
+            background: #8b7355;
+            color: #faf8f4;
+            font-size: 10px;
+            font-weight: 500;
+            letter-spacing: 0.1em;
+            font-family: 'Noto Serif SC', 'Songti SC', serif;
+            margin-bottom: 4px;
+        }
+
+        .zen-ai-caption .zen-caption-text {
+            font-family: 'Noto Serif SC', 'Songti SC', serif;
+            font-size: clamp(12.5px, 1.05vw, 15px);
+            font-weight: 400;
+            color: #2b2118;
+            letter-spacing: 0.22em;
+            line-height: 1.6;
+        }
+
+        @keyframes zenCaptionFadeIn {
+            from {
+                opacity: 0;
+                transform: translateY(-46%);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(-50%);
+            }
+        }
+
+        :focus-visible {
+            outline: 2px solid var(--zen-vermilion);
+            outline-offset: 2px;
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            *, *::before, *::after {
+                animation-duration: 0.01ms !important;
+                animation-iteration-count: 1 !important;
+                transition-duration: 0.01ms !important;
+                scroll-behavior: auto !important;
+            }
+        }

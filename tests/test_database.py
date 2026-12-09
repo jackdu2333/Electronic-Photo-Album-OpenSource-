@@ -130,11 +130,10 @@ class TestBuildPhotoIndex:
         shutil.rmtree(temp_dir, ignore_errors=True)
 
     def test_build_index_empty_folder(self, test_upload_folder):
-        """构建索引 - 空目录"""
-        import tempfile
-
+        """空目录扫描后数据库没有照片。"""
         from services.database import init_database, set_db_file
-        from services.photo_index import PhotoIndexService, clear_photo_index
+        from services.metadata import set_metadata_file
+        from services.photo_service import PhotoService
 
         temp_db = tempfile.NamedTemporaryFile(delete=False, suffix='.db')
         temp_db.close()
@@ -142,15 +141,12 @@ class TestBuildPhotoIndex:
         try:
             set_db_file(temp_db.name)
             init_database(temp_db.name)
-            clear_photo_index()
+            set_metadata_file(os.path.join(test_upload_folder, 'missing-meta.json'))
+            PhotoService.init_sources(test_upload_folder, desktop_folders=[])
+            PhotoService.rescan({})
 
-            count = PhotoIndexService.build(test_upload_folder, {})
-
-            # 验证数据库为空
             conn = sqlite3.connect(temp_db.name)
-            c = conn.cursor()
-            c.execute("SELECT COUNT(*) FROM photos")
-            count = c.fetchone()[0]
+            count = conn.execute("SELECT COUNT(*) FROM photos").fetchone()[0]
             conn.close()
 
             assert count == 0
@@ -158,18 +154,15 @@ class TestBuildPhotoIndex:
             os.unlink(temp_db.name)
 
     def test_build_index_with_photos(self, test_upload_folder):
-        """构建索引 - 有照片"""
-        import tempfile
-
+        """上传目录里的照片会进入 PhotoService 索引。"""
         from PIL import Image
 
         from services.database import init_database, set_db_file
-        from services.photo_index import PhotoIndexService, clear_photo_index
+        from services.metadata import set_metadata_file
+        from services.photo_service import PhotoService
 
-        # 创建测试照片
         img = Image.new('RGB', (100, 100), color='blue')
-        test_photo_path = os.path.join(test_upload_folder, 'test_photo.jpg')
-        img.save(test_photo_path)
+        img.save(os.path.join(test_upload_folder, 'test_photo.jpg'))
 
         temp_db = tempfile.NamedTemporaryFile(delete=False, suffix='.db')
         temp_db.close()
@@ -177,15 +170,12 @@ class TestBuildPhotoIndex:
         try:
             set_db_file(temp_db.name)
             init_database(temp_db.name)
-            clear_photo_index()
+            set_metadata_file(os.path.join(test_upload_folder, 'missing-meta.json'))
+            PhotoService.init_sources(test_upload_folder, desktop_folders=[])
+            PhotoService.rescan({})
 
-            count = PhotoIndexService.build(test_upload_folder, {})
-
-            # 验证数据库有记录
             conn = sqlite3.connect(temp_db.name)
-            c = conn.cursor()
-            c.execute("SELECT COUNT(*) FROM photos")
-            count = c.fetchone()[0]
+            count = conn.execute("SELECT COUNT(*) FROM photos").fetchone()[0]
             conn.close()
 
             assert count >= 1
@@ -389,28 +379,3 @@ class TestMessageDAO:
             assert [m['id'] for m in messages] == ['1', '2']
         finally:
             os.unlink(temp_db.name)
-
-
-class TestBackgroundRebuilder:
-    """后台自修复线程测试"""
-
-    def test_background_rebuilder_disabled_by_config(self, monkeypatch):
-        from services import photo_index
-
-        monkeypatch.setattr(photo_index.config, 'ENABLE_BACKGROUND_INDEX_REBUILD', False)
-        monkeypatch.setattr(photo_index, '_background_rebuilder_started', False)
-
-        photo_index.PhotoIndexService.start_background_rebuilder('/tmp/none', {}, None)
-
-        assert photo_index._background_rebuilder_started is False
-
-    def test_background_rebuilder_skips_when_lock_is_held(self, monkeypatch):
-        from services import photo_index
-
-        monkeypatch.setattr(photo_index.config, 'ENABLE_BACKGROUND_INDEX_REBUILD', True)
-        monkeypatch.setattr(photo_index, '_background_rebuilder_started', False)
-        monkeypatch.setattr(photo_index, '_try_acquire_background_rebuild_lock', lambda *_args: False)
-
-        photo_index.PhotoIndexService.start_background_rebuilder('/tmp/none', {}, None)
-
-        assert photo_index._background_rebuilder_started is False

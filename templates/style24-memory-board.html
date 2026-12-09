@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>自由记忆台 - Style-24</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;600&family=Inter:wght@400;500&family=Noto+Sans+SC:wght@400;500&display=swap" rel="stylesheet">
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            background-color: #ede9e1;
+            color: #2b2825;
+            font-family: 'Inter', -apple-system, sans-serif;
+            overflow: hidden;
+            width: 100vw; height: 100vh; height: 100dvh;
+            user-select: none;
+        }
+        .memory-board-root {
+            position: fixed; inset: 0;
+            background-color: #ede9e1;
+            background-image: radial-gradient(circle at 50% 50%, rgba(255, 255, 255, 0.5) 0%, rgba(237, 233, 225, 0) 80%);
+            display: flex; flex-direction: column; justify-content: space-between;
+            padding: clamp(16px, 2.5vw, 36px);
+            padding-top: calc(clamp(16px, 2.5vw, 36px) + env(safe-area-inset-top));
+            padding-bottom: calc(clamp(16px, 2.5vw, 36px) + env(safe-area-inset-bottom));
+            padding-left: calc(clamp(16px, 2.5vw, 36px) + env(safe-area-inset-left));
+            padding-right: calc(clamp(16px, 2.5vw, 36px) + env(safe-area-inset-right));
+            box-sizing: border-box; overflow: hidden;
+        }
+        .memory-board-header {
+            display: flex; justify-content: space-between; align-items: center;
+            flex-shrink: 0; z-index: 20; pointer-events: none;
+        }
+        .memory-board-brand {
+            font-size: 11px; letter-spacing: 0.18em; text-transform: uppercase;
+            color: #7a756d; font-weight: 600;
+        }
+        .memory-board-counter { font-size: 12px; letter-spacing: 0.1em; color: #8c867e; }
+        .memory-board-stage { position: relative; flex: 1; width: 100%; height: 100%; min-height: 0; }
+        .scattered-print {
+            position: absolute; background: #ffffff; padding: 10px 10px 30px 10px;
+            border-radius: 2px;
+            box-shadow: 0 16px 36px -8px rgba(35, 25, 15, 0.18), 0 4px 12px rgba(0, 0, 0, 0.06);
+            cursor: grab; transition: transform 0.25s ease;
+        }
+        .scattered-print:active { cursor: grabbing; transform: scale(1.04) !important; z-index: 50 !important; }
+        .scattered-print-img-wrap { position: relative; overflow: hidden; background: #f0eee9; border-radius: 1px; }
+        .scattered-print img { width: 100%; height: 100%; object-fit: cover; display: block; }
+        .scattered-print-memo {
+            font-family: 'Caveat', 'Noto Sans SC', cursive; font-size: 15px; color: #5c554e;
+            text-align: right; margin-top: 5px; padding-right: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+        }
+        .memory-board-controls {
+            position: absolute; bottom: 24px; right: 28px; display: flex; gap: 12px; z-index: 100;
+        }
+        .memory-board-btn {
+            background: rgba(255, 255, 255, 0.9); border: 1px solid rgba(43, 40, 37, 0.14);
+            width: 38px; height: 38px; border-radius: 50%; cursor: pointer;
+            display: flex; align-items: center; justify-content: center; color: #2b2825;
+            box-shadow: 0 4px 14px rgba(0, 0, 0, 0.08); transition: all 0.2s ease;
+        }
+        .memory-board-btn:hover { background: #2b2825; color: #fff; transform: scale(1.06); }
+    </style>
+</head>
+<body>
+    <div class="memory-board-root">
+        <header class="memory-board-header">
+            <div class="memory-board-brand">Living Canvas · No. 24</div>
+            <div class="memory-board-counter" id="boardCounter">Batch 01 / 01</div>
+        </header>
+        <main class="memory-board-stage" id="boardStage">
+        </main>
+        <footer class="memory-board-controls">
+            <button type="button" class="memory-board-btn" id="prevBtn" aria-label="上一叠">❮</button>
+            <button type="button" class="memory-board-btn" id="nextBtn" aria-label="下一叠">❯</button>
+        </footer>
+    </div>
+
+    <script>
+        (function() {
+            let photos = [];
+            let batchIndex = 0;
+            const pageSize = 5;
+            const layout = [
+                { left: 12, top: 14, width: 280, height: 230, rot: -2.4 },
+                { left: 40, top: 8, width: 310, height: 250, rot: 1.8 },
+                { left: 69, top: 16, width: 290, height: 240, rot: -1.2 },
+                { left: 24, top: 52, width: 300, height: 240, rot: 2.5 },
+                { left: 56, top: 48, width: 320, height: 260, rot: -1.8 }
+            ];
+
+            function renderBatch() {
+                if (!photos.length) return;
+                const total = Math.max(1, Math.ceil(photos.length / pageSize));
+                const current = photos.slice(batchIndex * pageSize, batchIndex * pageSize + pageSize);
+                document.getElementById('boardCounter').textContent = 'Batch ' + String(batchIndex + 1).padStart(2, '0') + ' / ' + String(total).padStart(2, '0');
+
+                const stage = document.getElementById('boardStage');
+                stage.innerHTML = '';
+
+                current.forEach((p, i) => {
+                    const cfg = layout[i] || { left: 20, top: 20, width: 260, height: 210, rot: 0 };
+                    const card = document.createElement('div');
+                    card.className = 'scattered-print';
+                    card.style.left = cfg.left + '%';
+                    card.style.top = cfg.top + '%';
+                    card.style.width = cfg.width + 'px';
+                    card.style.transform = 'rotate(' + cfg.rot + 'deg)';
+                    card.style.zIndex = i + 2;
+
+                    const url = p.display_url || (p.url ? '/static/photos/' + encodeURIComponent(p.url) : '');
+                    const note = p.note_title || p.date || 'Memories';
+
+                    card.innerHTML = `
+                        <div class="scattered-print-img-wrap" style="height: ${cfg.height}px;">
+                            <img src="${p.thumb_url || url}" alt="${note}" draggable="false" />
+                        </div>
+                        <div class="scattered-print-memo">${note}</div>
+                    `;
+
+                    // 简单拖动
+                    let startX = 0, startY = 0, initLeft = cfg.left, initTop = cfg.top;
+                    card.addEventListener('pointerdown', e => {
+                        card.setPointerCapture(e.pointerId);
+                        startX = e.clientX; startY = e.clientY;
+                        card.style.zIndex = 40;
+                        const onMove = ev => {
+                            const dx = (ev.clientX - startX) / window.innerWidth * 100;
+                            const dy = (ev.clientY - startY) / window.innerHeight * 100;
+                            card.style.left = (initLeft + dx) + '%';
+                            card.style.top = (initTop + dy) + '%';
+                        };
+                        const onUp = () => {
+                            card.removeEventListener('pointermove', onMove);
+                            card.removeEventListener('pointerup', onUp);
+                            initLeft = parseFloat(card.style.left);
+                            initTop = parseFloat(card.style.top);
+                        };
+                        card.addEventListener('pointermove', onMove);
+                        card.addEventListener('pointerup', onUp);
+                    });
+
+                    stage.appendChild(card);
+                });
+            }
+
+            function goNext() {
+                const total = Math.max(1, Math.ceil(photos.length / pageSize));
+                batchIndex = (batchIndex + 1) % total;
+                renderBatch();
+            }
+
+            function goPrev() {
+                const total = Math.max(1, Math.ceil(photos.length / pageSize));
+                batchIndex = (batchIndex - 1 + total) % total;
+                renderBatch();
+            }
+
+            document.getElementById('nextBtn').addEventListener('click', goNext);
+            document.getElementById('prevBtn').addEventListener('click', goPrev);
+            document.addEventListener('keydown', e => {
+                if (e.key === 'ArrowRight') goNext();
+                if (e.key === 'ArrowLeft') goPrev();
+            });
+
+            fetch('/api/gallery?limit=48')
+                .then(r => r.json())
+                .then(data => {
+                    photos = data.items || [];
+                    renderBatch();
+                })
+                .catch(() => {});
+
+            setInterval(goNext, 45000);
+        })();
+    </script>
+    <script src="{{ url_for('static', filename='unified-style-menu.js') }}?v=2"></script>
+    <script src="{{ url_for('static', filename='tv-remote.js') }}?v=1"></script>
+</body>
+</html>

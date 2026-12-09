@@ -7,6 +7,62 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [3.1.0] - 2026-09-29
+
+### Added
+
+- 🚀 **React 19 + TypeScript + Vite 展示引擎**：相框展示层全面迁入现代组件化技术栈，构建产物至 `static/frame/`，支持热更新与模块化样式开发
+- 🚀 **展示页纯 React 化**：展示层全面迁移至 React 引擎（`frame_app.html`），移除旧 Jinja2 模板与 `?engine=legacy` 回退机制
+- 🎨 **20 套全系展示风格**：扩充并规范 20 套展示样式，划分为主屏、沉浸与策展三大系列；新增 Style 17（Hi-Fi 黑胶唱片）、Style 18（空间折光光轨）、Style 19（建筑折纸双平面）、Style 20（家庭录像带）、Style 21（生活便当）
+- 🏛️ **主题单源事实治理 (SSOT)**：所有主题清单、展示排序、分组定义及文案统一收口于 `shared/themes.json`，后端通过 `services/theme_catalog.py` 与 `/api/theme` 动态下发，统一样式菜单动态渲染，彻底杜绝前后端主题列表漂移
+- 🔒 **照片读写全面收口 PhotoService**：全站照片索引、文件读写、缩略图生成与 API 统一由 `PhotoService` 接管，补齐 v3 上传记录同步、遥控切图响应与 `/api/theme` 主题偏好持久化保存
+
+### Changed
+
+- 🔄 **主题分组重排**：Style 16~21 统一归入「沉浸系列」，连续展示编号 No.01~No.20，内部兼容保留原始 style ID
+- 🔄 **构建体系升级**：`Dockerfile` 升级为 Node 22 + Python 3.11 多阶段构建，容器启动前自动编译前端展示包
+
+### Fixed
+
+- 🐛 **UI/UX 与数据真实性整改**：清除主屏与推荐主题中天气未配置时的假数据占位（`--°C` / 假 emoji），修正照片无拍摄日期时错误回填为今天的虚构问题
+- 🐛 **无障碍与交互修复**：修复输入框 `outline:none` 导致的 Tab 焦点不可见问题，修复低对比度文本（登录框 placeholder、管理页次级文字等），增加 `<main>` 语义化 landmark
+- 🐛 **React 迁移质量修复**：修复快速切图时的异步竞态与键盘方向键穿透等问题
+- 🧪 **自动化测试扩充**：测试套件扩充至 100 项，测试通过率 100%
+
+---
+
+## [3.0.1] - 2026-06-13
+
+### Fixed
+
+- 🐛 **推荐频道降级修复**：当推荐频道降级为随机漫游时，同步更新 `recommend_channel` 为 `random`
+- 🐛 **桌面端依赖版本对齐**：`desktop/package.json` 对齐 Electron 42.4.0 与 electron-builder 26.15.2
+- 🐛 **Windows 虚拟环境路径修复**：新增跨平台 `getVenvPython()`，解决 Windows 下硬编码 `bin/python` 问题
+- ♻️ **Python 探测重构**：`findPython()` 项目 venv 检测统一收口使用 `getVenvPython()`
+- 📦 **规则补充**：`.gitignore` 补充 `output/` 输出规则
+
+---
+
+## [3.0.0] - 2026-06-12
+
+### Added
+
+- 🧠 **Memory Curator 推荐引擎 V3.0**：
+  - 5 大策展频道：今日回忆 (20%)、好久不见 (20%)、小故事 (20%)、高光时刻 (25%)、随缘漫游 (15%)
+  - 播放冷却池：最近 30 张推荐照片防重复
+  - 可解释推荐：每次推荐附带 `recommend_channel` 与 `recommend_reason`
+  - 播放历史记录：新建 `photo_play_history` 表记录展示历史
+- 🖥️ **本地桌面客户端 (Electron Edition)**：
+  - 支持 macOS、Windows、Linux 原生桌面运行
+  - 内嵌 Flask 后端，首次启动全自动探测并创建 Python 虚拟环境与依赖安装
+  - 本地文件夹直读模式（通过 `DESKTOP_PHOTO_FOLDERS`，免上传服务器）
+- 🗃️ **V3 照片模型与照片源抽象**：
+  - 引入 `PhotoSource` 抽象（支持 DesktopFolder 本地挂载与 ImportedCopy 导入存储）
+  - 新增 `PhotoService` 统一服务层与 `/api/photos/<id>/image` 高性能图片路由
+  - 旧版数据自动平滑迁移
+
+---
+
 ## [2.1.0] - 2026-06-02
 
 ### Security
@@ -240,8 +296,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 | Version | Release Date | Key Features |
 |---------|--------------|--------------|
+| 3.1.0   | 2026-09-29   | React 19 展示引擎、20 套全系主题、主题单源治理 (SSOT)、UI/UX 与真实性质量硬化 |
+| 3.0.1   | 2026-06-13   | 推荐降级修复、Electron 依赖对齐、跨平台 Python 探测修复 |
+| 3.0.0   | 2026-06-12   | Memory Curator 推荐引擎 V3.0、Electron 桌面客户端、V3 照片模型与照片源抽象 |
+| 2.1.0   | 2026-06-02   | 安全加固（SSL/XSS/CSRF/时序攻击）、性能提升与 Docker 优化 |
+| 2.0.1   | 2026-03-23   | 统一样式菜单、4套策展样式、照片便签系统 |
 | 2.0.0   | 2026-03-20   | 多主题 UI、环境色自适应、认证升级、宝塔部署 |
-| 2.0.0   | 2026-03-16   | 配置模块化、Docker 部署、文档完善 |
 | 1.6.0   | 2026-02-06   | 宝宝年龄、深海打捞 |
 | 1.5.0   | 2026-02-05   | 智能搜索、新图标 |
 | 1.0.0   | 2025-xx-xx   | 初始发布 |
@@ -250,26 +310,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Upcoming Features
 
-### v2.1.0 (计划中)
-- [ ] 照片标签管理界面
-- [ ] 批量操作功能
-- [ ] 照片时间线视图
-- [ ] 多租户支持
-- [ ] 云存储集成（S3/OSS）
-- [ ] 数据库迁移管理（Alembic）
+### v3.2.0 (计划中)
+- [ ] 移动端专属手势（滑动手势切图与多点缩放）
+- [ ] 批量标签编辑与多选移动/归档
+- [ ] Web 端直接管理桌面客户端本地照片源
+- [ ] 离线天气与网络断连离线缓存增强
 
-### v2.2.0 (计划中)
-- [ ] 主题编辑器
-- [ ] 导出/分享功能
-- [ ] 国际化（i18n）
-- [ ] 插件系统
-
-### v3.0.0 (长期计划)
-- [ ] PostgreSQL 支持
-- [ ] 分布式部署
-- [ ] AI 智能标签
-- [ ] 官方文档站点
-- [ ] Android/iOS 应用上架
+### v4.0.0 (长期规划)
+- [ ] 本地端侧 AI 人脸聚类与智能回忆生成
+- [ ] 多相框家庭局域网组网与同步展示
+- [ ] 跨平台移动端配套管理 App (React Native / Flutter)
 
 ---
 

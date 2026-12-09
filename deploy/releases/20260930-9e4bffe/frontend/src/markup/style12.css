@@ -1,0 +1,302 @@
+* {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            /* P1-10：2018 三段蓝渐变改画廊射灯——纯深灰 + 顶部一道极淡环境光 */
+            background: radial-gradient(120% 60% at 50% 0%, rgba(255, 244, 224, 0.06), transparent 60%), #101012;
+            min-height: 100vh;
+            min-height: 100dvh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            overflow: hidden;
+            font-family: 'Segoe UI', system-ui, sans-serif;
+            padding-top: env(safe-area-inset-top);
+            padding-bottom: env(safe-area-inset-bottom);
+            padding-left: env(safe-area-inset-left);
+            color-scheme: dark;
+            padding-right: env(safe-area-inset-right);
+        }
+
+        .container {
+            width: 100%;
+            height: 100vh;
+            height: 100dvh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            perspective: 2000px;
+            padding: clamp(14px, 1.8vw, 38px);
+        }
+
+        .photo-frame {
+            --photo-bg: none;
+            position: relative;
+            width: min(88vw, calc(88vh * 1.6));
+            height: min(88vh, calc(88vw / 1.6));
+            aspect-ratio: 16/10;
+            border-radius: 8px;
+            background: linear-gradient(145deg, #f8f8f8, #e0e0e0);
+            box-shadow: 
+                0 2px 4px rgba(0,0,0,0.1),
+                0 8px 16px rgba(0,0,0,0.1),
+                0 16px 32px rgba(0,0,0,0.15),
+                0 32px 64px rgba(0,0,0,0.2),
+                0 0 0 1px rgba(255,255,255,0.1) inset;
+            transform-style: preserve-3d;
+            animation: float 6s ease-in-out infinite;
+            transition: transform 0.4s ease, box-shadow 0.4s ease;
+            cursor: pointer;
+            overflow: hidden;
+        }
+
+        .floating-meta-chip,
+        .floating-salvage-chip {
+            position: absolute;
+            z-index: 3;
+            backdrop-filter: blur(12px);
+        }
+
+        .floating-meta-chip {
+            left: 24px;
+            bottom: 22px;
+            padding: 12px 18px;
+            border-radius: 999px;
+            background: rgba(17, 22, 40, 0.58);
+            border: 1px solid rgba(255, 255, 255, 0.16);
+            color: rgba(244, 247, 255, 0.92);
+            font-size: clamp(13px, 0.9vw, 16px);
+            letter-spacing: 0.12em;
+            font-variant-numeric: tabular-nums;
+            text-transform: uppercase;
+            box-shadow: 0 14px 28px rgba(0, 0, 0, 0.18);
+        }
+
+        .floating-salvage-chip {
+            top: 24px;
+            right: 24px;
+            padding: 10px 16px;
+            border-radius: 16px;
+            background: rgba(255, 255, 255, 0.16);
+            border: 1px solid rgba(255, 255, 255, 0.22);
+            color: rgba(255, 255, 255, 0.94);
+            font-size: clamp(12px, 0.82vw, 14px);
+            letter-spacing: 0.14em;
+        }
+
+        .photo-frame::before {
+            content: '';
+            position: absolute;
+            inset: 0;
+            border-radius: 8px;
+            box-shadow: inset 0 0 0 1px rgba(255,255,255,0.15);
+            pointer-events: none;
+            z-index: 2;
+        }
+
+        .photo-frame::after {
+            content: '';
+            position: absolute;
+            inset: -24px;
+            z-index: 0;
+            background-image: var(--photo-bg);
+            background-position: center;
+            background-size: cover;
+            filter: blur(22px);
+            opacity: 0.5;
+            transform: scale(1.08);
+        }
+
+        /* 阴影层 - 替代 ::after 在 3D 上下文中 z-index:-1 的不确定行为 */
+        .frame-shadow {
+            position: absolute;
+            top: -10px;
+            left: -10px;
+            right: -10px;
+            bottom: -10px;
+            background: transparent;
+            box-shadow: 
+                0 40px 70px rgba(0,0,0,0.3),
+                0 10px 20px rgba(0,0,0,0.2);
+            z-index: -1;
+            border-radius: 12px;
+            transform: translateZ(-50px);
+            pointer-events: none;
+        }
+
+        .photo-frame:hover {
+            transform: translateY(-15px) scale(1.02);
+            box-shadow: 
+                0 4px 8px rgba(0,0,0,0.1),
+                0 16px 32px rgba(0,0,0,0.15),
+                0 32px 64px rgba(0,0,0,0.2),
+                0 64px 128px rgba(0,0,0,0.25),
+                0 0 0 1px rgba(255,255,255,0.2) inset;
+            animation-play-state: paused;
+        }
+
+        .photo-frame img {
+            position: relative;
+            z-index: 1;
+            width: 100%;
+            height: 100%;
+            object-fit: contain;
+            display: block;
+            transition: transform 0.6s ease;
+        }
+
+        body.has-salvaged-photo .photo-frame img {
+            filter: sepia(0.18) contrast(1.02) brightness(0.95);
+        }
+
+        body.has-salvaged-photo .photo-frame {
+            box-shadow:
+                0 2px 4px rgba(0,0,0,0.1),
+                0 8px 16px rgba(0,0,0,0.1),
+                0 16px 32px rgba(0,0,0,0.15),
+                0 32px 64px rgba(0,0,0,0.22),
+                0 0 0 1px rgba(255,255,255,0.12) inset,
+                0 0 32px rgba(215, 225, 255, 0.14);
+        }
+
+        .photo-frame:hover img {
+            transform: none;
+        }
+
+        .inner-shadow {
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            box-shadow: 
+                inset 0 0 30px rgba(0,0,0,0.3),
+                inset 0 0 60px rgba(0,0,0,0.1);
+            pointer-events: none;
+            z-index: 1;
+            border-radius: 8px;
+        }
+
+        @keyframes float {
+            0%, 100% {
+                transform: translateY(0) rotateX(0) rotateY(0);
+            }
+            25% {
+                transform: translateY(-8px) rotateX(1deg) rotateY(-1deg);
+            }
+            50% {
+                transform: translateY(-15px) rotateX(2deg) rotateY(1deg);
+            }
+            75% {
+                transform: translateY(-8px) rotateX(1deg) rotateY(-1deg);
+            }
+        }
+
+        /* 照片加载失败兜底 */
+        .photo-frame {
+            background-color: #2a2a3e;
+        }
+
+        @media (orientation: landscape) and (max-height: 500px) {
+            .container {
+                padding: clamp(8px, 1vw, 16px);
+            }
+            .photo-frame {
+                width: min(80vw, calc(80vh * 1.6));
+                height: min(80vh, calc(80vw / 1.6));
+            }
+            .floating-meta-chip {
+                font-size: 11px;
+                padding: 8px 12px;
+            }
+        }
+
+        /* 响应式适配 - min-width 升序排列，大断点覆盖小断点 */
+        @media (min-width: 1921px) {
+            .container {
+                padding: clamp(12px, 1.5vw, 30px);
+            }
+            .photo-frame {
+                width: min(90vw, calc(90vh * 1.6));
+                height: min(90vh, calc(90vw / 1.6));
+            }
+        }
+
+        @media (min-width: 2561px) {
+            .container {
+                padding: clamp(12px, 1.5vw, 30px);
+            }
+            .photo-frame {
+                width: min(90vw, calc(90vh * 1.6));
+                height: min(90vh, calc(90vw / 1.6));
+            }
+            .photo-frame::before {
+                border-width: 15px;
+            }
+        }
+
+        /* ==========================================================================
+           Style 12 悬浮画框 AI 短句排版：3D 悬浮透光画签
+           ========================================================================== */
+        .floating-ai-caption {
+            position: absolute;
+            bottom: clamp(16px, 3vh, 28px);
+            left: 50%;
+            transform: translateX(-50%);
+            width: auto;
+            max-width: min(84%, 540px);
+            background: rgba(17, 24, 39, 0.72);
+            backdrop-filter: blur(18px) saturate(150%);
+            -webkit-backdrop-filter: blur(18px) saturate(150%);
+            border: 1px solid rgba(255, 255, 255, 0.22);
+            box-shadow: 0 12px 36px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.2);
+            border-radius: 999px;
+            padding: 9px 22px;
+            text-align: center;
+            color: #f1f5f9;
+            font-size: clamp(13px, 1.1vw, 15px);
+            font-weight: 400;
+            letter-spacing: 0.05em;
+            line-height: 1.5;
+            z-index: 15;
+            pointer-events: none;
+            opacity: 0;
+            animation: floatingCaptionFadeIn 0.55s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        }
+
+        .floating-ai-caption:empty,
+        .floating-ai-caption[hidden] {
+            display: none !important;
+        }
+
+        @keyframes floatingCaptionFadeIn {
+            from {
+                opacity: 0;
+                transform: translate3d(-50%, 8px, 0);
+            }
+            to {
+                opacity: 1;
+                transform: translate3d(-50%, 0, 0);
+            }
+        }
+
+        /* ═══ 无障碍基线（uiteam 评审 P0-4/P1-7）：键盘焦点可见 + 动效减弱 ═══ */
+        :focus-visible {
+            outline: 2px solid #007AFF;
+            outline-offset: 2px;
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+
+            *,
+            *::before,
+            *::after {
+                animation-duration: 0.01ms !important;
+                animation-iteration-count: 1 !important;
+                transition-duration: 0.01ms !important;
+                scroll-behavior: auto !important;
+            }
+        }

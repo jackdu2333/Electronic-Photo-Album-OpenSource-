@@ -6,6 +6,8 @@ Digital Photo Frame - 主应用入口
 """
 import logging
 import os
+import threading
+import time
 from datetime import timedelta
 from logging.handlers import RotatingFileHandler
 
@@ -21,7 +23,6 @@ from routes import register_blueprints
 from services.database import init_database, set_db_file
 from services.image import ImageValidator
 from services.metadata import set_metadata_file
-from services.photo_index import PhotoIndexService
 from services.photo_service import PhotoService
 from services.recommendation import set_recommendation_config
 
@@ -131,75 +132,84 @@ def create_app(config_obj=None):
             upload_folder=app.config['UPLOAD_FOLDER'],
             desktop_folders=config.DESKTOP_PHOTO_FOLDERS,
         )
-        scan_stats = PhotoService.rescan(tag_weights=config.TAG_WEIGHTS)
+        # 全量扫描可通过 PHOTO_SCAN_ON_STARTUP=false 关闭（多 worker 部署改为
+        # 入口显式执行 tools/initial_scan.py，避免每个 worker 重复扫描）
+        if config.STARTUP_SCAN:
+            scan_started = time.monotonic()
+            scan_stats = PhotoService.rescan(tag_weights=config.TAG_WEIGHTS)
+            app.logger.info(
+                f"Startup scan finished in {time.monotonic() - scan_started:.2f}s: {scan_stats}"
+            )
+        else:
+            app.logger.info("Startup scan skipped (PHOTO_SCAN_ON_STARTUP=false)")
 
-        # 兼容旧逻辑：同步构建旧的 PhotoIndexService 索引
-        PhotoIndexService.build(
-            upload_folder=app.config['UPLOAD_FOLDER'],
-            tag_weights=config.TAG_WEIGHTS
-        )
+        # JSON 便签一次性并入 SQLite（幂等，只填空位）；此后运行时不再读 JSON
+        from services.metadata import migrate_json_notes_to_db
+        merge_started = time.monotonic()
+        merge_stats = migrate_json_notes_to_db()
+        if merge_stats['merged']:
+            app.logger.info(
+                f"JSON note migration merged {merge_stats['merged']} photos "
+                f"(scanned {merge_stats['scanned']}) in {time.monotonic() - merge_started:.2f}s"
+            )
 
-        PhotoIndexService.start_background_rebuilder(
-            upload_folder=app.config['UPLOAD_FOLDER'],
-            tag_weights=config.TAG_WEIGHTS,
-            app_logger=app.logger
-        )
+        # AI 自动分析后台执行器：周期处理新照片。是否真正分析仍由 /admin/ai 的
+        # 自动化开关决定；多 worker 重复调用由 analyze_photo 的领取锁兜底。
+        if config.AI_AUTO_ANALYZE_INTERVAL > 0:
+            def _ai_auto_worker(app_obj, interval):
+                from services.ai_service import process_auto_analysis
+                while True:
+                    time.sleep(interval)
+                    try:
+                        with app_obj.app_context():
+                            stats = process_auto_analysis(limit=3)
+                            if stats.get('processed'):
+                                app_obj.logger.info(f"AI auto analysis: {stats}")
+                    except Exception as exc:
+                        app_obj.logger.warning(f"AI auto analysis failed: {type(exc).__name__}: {exc}")
+
+            threading.Thread(
+                target=_ai_auto_worker, args=(app, config.AI_AUTO_ANALYZE_INTERVAL),
+                daemon=True, name='ai-auto-analyzer',
+            ).start()
+            app.logger.info(f"AI auto analyzer started (interval={config.AI_AUTO_ANALYZE_INTERVAL}s)")
 
         app.logger.info(
-            f"Startup complete. v3.0 scan: {scan_stats}. "
-            f"Legacy index: {PhotoIndexService.get_count()} photos."
+            f"Startup complete. Photos: {PhotoService.get_count()}."
         )
 
     # --- 错误处理器 ---
 
     @app.errorhandler(404)
     def not_found(error):
-        from flask import jsonify, render_template, request
+        from flask import jsonify, request
         if request.path.startswith('/api/'):
             return jsonify({'error': '资源不存在', 'path': request.path}), 404
-        # 渲染首页模板（不依赖 url_for）
-        from config import config
-        return render_template('index.html', error='404 - 资源不存在',
-                              username='Guest', baby_name=config.BABY_NAME,
-                              baby_birthday=config.BABY_BIRTHDAY), 404
+        return '<div id="page-error-banner">404 - 资源不存在</div>', 404
 
     @app.errorhandler(500)
     def internal_error(error):
-        from flask import jsonify, render_template, request
+        from flask import jsonify, request
         app.logger.error(f'Internal server error: {error}')
         if request.path.startswith('/api/'):
             return jsonify({'error': '服务器内部错误'}), 500
-        # 渲染首页模板
-        from config import config
-        return render_template('index.html', error='500 - 服务器内部错误',
-                              username='Guest', baby_name=config.BABY_NAME,
-                              baby_birthday=config.BABY_BIRTHDAY), 500
+        return '<div id="page-error-banner">500 - 服务器内部错误</div>', 500
 
     @app.errorhandler(HTTPException)
     def handle_http_exception(error):
-        from flask import jsonify, render_template, request
+        from flask import jsonify, request
         if request.path.startswith('/api/'):
             return jsonify({'error': error.description}), error.code
 
-        return render_template(
-            'index.html',
-            error=f'{error.code} - {error.description}',
-            username='Guest',
-            baby_name=config.BABY_NAME,
-            baby_birthday=config.BABY_BIRTHDAY
-        ), error.code
+        return f'<div id="page-error-banner">{error.code} - {error.description}</div>', error.code
 
     @app.errorhandler(Exception)
     def handle_exception(error):
-        from flask import jsonify, render_template, request
+        from flask import jsonify, request
         app.logger.error(f'Unhandled exception: {error}')
         if request.path.startswith('/api/'):
             return jsonify({'error': '服务器内部错误'}), 500
-        # 渲染首页模板
-        from config import config
-        return render_template('index.html', error='服务器内部错误，请稍后重试',
-                              username='Guest', baby_name=config.BABY_NAME,
-                              baby_birthday=config.BABY_BIRTHDAY), 500
+        return '<div id="page-error-banner">服务器内部错误，请稍后重试</div>', 500
 
     return app
 

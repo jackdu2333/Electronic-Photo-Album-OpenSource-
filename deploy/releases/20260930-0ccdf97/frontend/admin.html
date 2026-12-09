@@ -1,0 +1,14 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <!-- CSRF 由服务端渲染本页时注入；与旧模板 meta[name=csrf-token] 约定一致 -->
+    <meta name="csrf-token" content="{{ csrf_token() }}" />
+    <title>相框管理</title>
+  </head>
+  <body class="adm-body">
+    <div id="admin-root"></div>
+    <script type="module" src="/src/admin-main.tsx"></script>
+  </body>
+</html>

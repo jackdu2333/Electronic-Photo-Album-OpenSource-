@@ -316,14 +316,13 @@
                     pad(Math.floor(s / 3600)) + ':' + pad(Math.floor(s / 60) % 60) + ':' + pad(s % 60);
             }
 
-            /* ---------- 磁带日期：真实拍摄日期优先，缺省回落当前 ---------- */
+            /* ---------- 磁带日期：真实拍摄日期优先，未知显示占位 ---------- */
             function formatTapeDate(dateStr) {
                 const m = /(\d{4})\D+(\d{1,2})\D+(\d{1,2})/.exec(String(dateStr || ''));
                 if (m) {
                     return MONTHS[Number(m[2]) - 1] + ' ' + pad(Number(m[3])) + ' ' + m[1];
                 }
-                const now = new Date();
-                return MONTHS[now.getMonth()] + ' ' + pad(now.getDate()) + ' ' + now.getFullYear();
+                return '----';
             }
 
             function showTapeDate(photo) {

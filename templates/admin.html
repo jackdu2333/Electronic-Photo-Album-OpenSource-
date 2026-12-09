@@ -17,7 +17,7 @@
     <!-- iOS-style Navigation Bar -->
     <header class="ios-nav-bar">
         <div class="ios-nav-inner">
-            <a href="{{ url_for('main.index') }}" class="ios-nav-back" target="_blank" rel="noopener noreferrer">
+            <a href="{{ url_for('main.index') }}" class="ios-nav-back">
                 <svg width="10" height="16" viewBox="0 0 10 16" fill="none">
                     <path d="M8.5 1L1.5 8L8.5 15" stroke="currentColor" stroke-width="2" stroke-linecap="round"
                         stroke-linejoin="round" />
@@ -27,6 +27,7 @@
             <h1 class="ios-nav-title">管理后台</h1>
             <div class="ios-nav-actions">
                 <a href="{{ url_for('main.manage_page') }}" class="ios-nav-action">整理</a>
+                <a href="{{ url_for('main.ai_page') }}" class="ios-nav-action">AI 整理</a>
                 <a href="{{ url_for('main.logout') }}" class="ios-nav-action">退出</a>
             </div>
         </div>
@@ -131,6 +132,19 @@
     </main>
 
     <div id="toast-container"></div>
+    <dialog id="folder-dialog" class="ios-dialog" aria-labelledby="folder-dialog-title">
+        <form method="dialog" class="ios-dialog-content">
+            <h2 id="folder-dialog-title">添加文件夹</h2>
+            <p id="folder-dialog-description">请输入照片文件夹的绝对路径。</p>
+            <label id="folder-input-label" for="folder-input">文件夹路径</label>
+            <input id="folder-input" type="text" placeholder="/Users/name/Photos" autocomplete="off">
+            <p id="folder-dialog-error" role="alert" hidden></p>
+            <div class="ios-dialog-actions">
+                <button id="folder-dialog-cancel" class="ios-btn" value="cancel">取消</button>
+                <button id="folder-dialog-confirm" class="ios-btn ios-btn-primary" type="button">添加</button>
+            </div>
+        </form>
+    </dialog>
     <script src="{{ url_for('static', filename='script.js') }}"></script>
     <script>
     // ── v3.0: 本地文件夹管理 ──────────────────────────
@@ -138,6 +152,15 @@
         const folderList = document.getElementById('folder-list');
         const scanStatus = document.getElementById('scan-status');
         const galleryCount = document.getElementById('gallery-count');
+        const folderDialog = document.getElementById('folder-dialog');
+        const folderInput = document.getElementById('folder-input');
+        const folderInputLabel = document.getElementById('folder-input-label');
+        const folderDialogTitle = document.getElementById('folder-dialog-title');
+        const folderDialogDescription = document.getElementById('folder-dialog-description');
+        const folderDialogError = document.getElementById('folder-dialog-error');
+        const folderDialogConfirm = document.getElementById('folder-dialog-confirm');
+        let folderDialogMode = 'add';
+        let folderToRemove = '';
 
         function escapeHtml(str) {
             const div = document.createElement('div');
@@ -212,46 +235,61 @@
             }
         });
 
-        window.addFolder = async function() {
-            const folder = prompt('请输入文件夹的绝对路径：\n例如: /Users/jackdu/Photos');
-            if (!folder || !folder.trim()) return;
+        function openFolderDialog(mode, folderPath = '') {
+            folderDialogMode = mode;
+            folderToRemove = folderPath;
+            folderDialogError.hidden = true;
+            folderDialogError.textContent = '';
+            const isRemoving = mode === 'remove';
 
-            try {
-                const res = await fetch('/api/photo-sources/folders', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ folder: folder.trim() }),
-                });
-                const data = await res.json();
-                if (res.ok) {
-                    loadSources();
-                } else {
-                    alert(data.error || '添加失败');
-                }
-            } catch (e) {
-                alert('请求失败: ' + e.message);
-            }
+            folderDialogTitle.textContent = isRemoving ? '移除文件夹引用' : '添加文件夹';
+            folderDialogDescription.textContent = isRemoving
+                ? `将从电子相册中移除“${folderPath}”的引用，不会删除原文件。`
+                : '请输入照片文件夹的绝对路径。';
+            folderDialogConfirm.textContent = isRemoving ? '确认移除' : '添加';
+            folderInput.hidden = isRemoving;
+            folderInputLabel.hidden = isRemoving;
+            folderInput.value = isRemoving ? '' : folderPath;
+            folderDialog.showModal();
+            if (!isRemoving) folderInput.focus();
+        }
+
+        window.addFolder = function() {
+            openFolderDialog('add');
         };
 
-        window.removeFolder = async function(folderPath) {
-            if (!confirm(`确定移除文件夹？\n${folderPath}\n\n仅从电子相册中移除引用，不会删除原文件。`)) return;
+        window.removeFolder = function(folderPath) {
+            openFolderDialog('remove', folderPath);
+        };
 
+        folderDialogConfirm.addEventListener('click', async () => {
+            const isRemoving = folderDialogMode === 'remove';
+            const folder = isRemoving ? folderToRemove : folderInput.value.trim();
+            if (!folder) {
+                folderDialogError.textContent = '请输入文件夹路径。';
+                folderDialogError.hidden = false;
+                return;
+            }
+
+            folderDialogConfirm.disabled = true;
             try {
                 const res = await fetch('/api/photo-sources/folders', {
-                    method: 'DELETE',
+                    method: isRemoving ? 'DELETE' : 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ folder: folderPath }),
+                    body: JSON.stringify({ folder }),
                 });
                 const data = await res.json();
-                if (res.ok) {
-                    loadSources();
-                } else {
-                    alert(data.error || '移除失败');
-                }
+                if (!res.ok) throw new Error(data.error || (isRemoving ? '移除失败' : '添加失败'));
+
+                folderDialog.close();
+                loadSources();
             } catch (e) {
-                alert('请求失败: ' + e.message);
+                folderDialogError.textContent = e.message || '请求失败，请重试。';
+                folderDialogError.hidden = false;
+            } finally {
+                folderDialogConfirm.disabled = false;
             }
-        };
+        });
 
         window.rescanSources = async function() {
             const btn = document.getElementById('rescan-btn');

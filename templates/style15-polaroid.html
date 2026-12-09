@@ -63,6 +63,17 @@
         .polaroid:hover .polaroid-inner {
             transform: translateY(-15px) rotateY(180deg);
         }
+
+        .polaroid:focus-visible {
+            outline: 3px solid #007AFF;
+            outline-offset: 5px;
+        }
+
+        @media (hover: none) {
+            .polaroid:hover .polaroid-inner {
+                transform: none;
+            }
+        }
         
         .polaroid-front, .polaroid-back {
             position: absolute;
@@ -791,28 +802,6 @@
                 .filter(Boolean);
         }
 
-        const fallbackMemoBodies = [
-            '镜头把日常抬升为展品，平凡因此有了仪式感。',
-            '画面中的留白让故事继续生长，像一段未写完的诗。',
-            '光线经过这一刻时放慢了脚步，把温柔留在了画面里。',
-            '日常被安静收藏下来，于是平凡也拥有了被纪念的理由。',
-            '这一瞬没有大声喧哗，却把情绪轻轻留在了镜头深处。',
-            '时间在这里停了一下，让普通的一天多了一点值得回望的光。',
-            '照片替我们记住了当时的空气、神情和那些没说出口的心意。',
-            '有些时刻不必隆重，也值得被认真放进回忆里珍藏。',
-            '当下被温柔定格，后来回看时，连沉默都会发亮。',
-            '生活的细节被悄悄显影，于是这一刻有了故事感。'
-        ];
-
-        function pickFallbackMemoBody(photo) {
-            const seedSource = String((photo && (photo.url || photo.date || photo.tags)) || 'memo');
-            let seed = 0;
-            for (let i = 0; i < seedSource.length; i += 1) {
-                seed = (seed * 31 + seedSource.charCodeAt(i)) >>> 0;
-            }
-            return fallbackMemoBodies[seed % fallbackMemoBodies.length];
-        }
-
         function defaultTitle(photo) {
             if (photo && photo.date) return photo.date;
             const tags = normalizeTags(photo && photo.tags);
@@ -820,17 +809,14 @@
             return '回忆瞬间';
         }
 
-        function defaultBody(photo) {
-            return pickFallbackMemoBody(photo);
-        }
-
         function applyCardMemo(card, photo) {
             const title = String(photo.note_title || defaultTitle(photo)).trim();
-            const body = String(photo.note_body || defaultBody(photo)).trim();
+            // dataset 只存真实备注（编辑器回填依赖它）；无备注时展示空状态，不编造文案
+            const body = String(photo.note_body || '').trim();
             const titleEl = card.querySelector('.polaroid-back h3');
             const bodyEl = card.querySelector('.polaroid-back p');
             if (titleEl) titleEl.textContent = title;
-            if (bodyEl) bodyEl.textContent = body;
+            if (bodyEl) bodyEl.textContent = body || '暂无备注';
             card.dataset.filename = photo.url || '';
             card.dataset.date = photo.date || '';
             card.dataset.tags = Array.isArray(photo.tags) ? photo.tags.join(',') : (photo.tags || '');
@@ -929,8 +915,17 @@
                 cardPhotoMap.set(polaroid, photo);
                 applyCardMemo(polaroid, photo);
                 decoratePolaroid(polaroid);
+                polaroid.tabIndex = 0;
+                polaroid.setAttribute('role', 'button');
+                polaroid.setAttribute('aria-label', `编辑照片 ${photo.url}`);
                 polaroid.addEventListener('click', () => {
                     openEditor(polaroid);
+                });
+                polaroid.addEventListener('keydown', (event) => {
+                    if (event.key === 'Enter' || event.key === ' ') {
+                        event.preventDefault();
+                        openEditor(polaroid);
+                    }
                 });
                 // TODO: implement drag-to-reorder photos (e.g., SortableJS)
                 return polaroid;
@@ -1181,5 +1176,6 @@
         });
     </script>
     <script src="{{ url_for('static', filename='unified-style-menu.js') }}?v=2"></script>
+    <script src="{{ url_for('static', filename='tv-remote.js') }}?v=1"></script>
 </body>
 </html>

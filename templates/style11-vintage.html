@@ -373,6 +373,11 @@
 
         /* 响应式 */
         @media (max-width: 768px) {
+            body {
+                overflow-x: hidden;
+                overflow-y: auto;
+            }
+
             .container {
                 padding: 15px;
             }
@@ -598,5 +603,6 @@
         });
     </script>
     <script src="{{ url_for('static', filename='unified-style-menu.js') }}?v=2"></script>
+    <script src="{{ url_for('static', filename='tv-remote.js') }}?v=1"></script>
 </body>
 </html>

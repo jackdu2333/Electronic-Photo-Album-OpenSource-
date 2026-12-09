@@ -1,4 +1,4 @@
-document.addEventListener('DOMContentLoaded', () => {
+function startPhotoFrame() {
     const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
 
     function getCsrfHeaders(extraHeaders = {}) {
@@ -159,12 +159,10 @@ document.addEventListener('DOMContentLoaded', () => {
             const primary = mixColor(averageColor, [255, 255, 255], 0.12);
             const secondary = mixColor(brightColor, [120, 164, 220], 0.22);
             const tertiary = mixColor(darkColor, [12, 18, 28], 0.36);
-            const ambientAccent = mixColor(averageColor, [255, 234, 228], 0.24);
 
             root.style.setProperty('--style2-panel-color-a', colorToCss(primary));
             root.style.setProperty('--style2-panel-color-b', colorToCss(secondary));
             root.style.setProperty('--style2-panel-color-c', colorToCss(tertiary));
-            root.style.setProperty('--style2-ambient-rgb', colorToCss(ambientAccent));
 
             const glassA = mixColor(averageColor, [255, 214, 165], 0.16);
             const glassB = mixColor(brightColor, [255, 238, 192], 0.18);
@@ -189,6 +187,9 @@ document.addEventListener('DOMContentLoaded', () => {
         const container = document.getElementById('slideshow-container');
         const prevBtn = document.getElementById('prev-btn');
         const nextBtn = document.getElementById('next-btn');
+        const status = document.getElementById('slideshow-status');
+        const statusMessage = document.getElementById('slideshow-status-message');
+        const retryBtn = document.getElementById('slideshow-retry');
 
         // History stack for "Previous" button
         // Store full image objects: {url: '...', date: '...'}
@@ -202,69 +203,8 @@ document.addEventListener('DOMContentLoaded', () => {
         let preloadedPhoto = null;
         let preloadedImgEl = null; // Keep an Image() reference to hold browser cache
 
-        const STYLE2_CHANNEL_LABELS = {
-            today_memory: '今日回忆',
-            long_time_no_see: '好久不见',
-            story: '小故事',
-            highlight: '高光时刻',
-            serendipity: '随缘漫游'
-        };
-
-        function restartStyle2Progress() {
-            const fill = document.getElementById('style2-progress-fill');
-            if (!fill) return;
-            fill.style.transition = 'none';
-            fill.style.width = '0%';
-            void fill.offsetWidth;
-            fill.style.transition = `width ${SLIDE_DURATION}ms linear`;
-            fill.style.width = '100%';
-        }
-
-        function updateStyle2Subtitle(photoData) {
-            const dateEl = document.getElementById('style2-subtitle-date');
-            const dotEl = document.getElementById('style2-subtitle-dot');
-            const ageEl = document.getElementById('style2-subtitle-age');
-            const pillEl = document.getElementById('style2-curator-pill');
-            if (!dateEl || !dotEl || !ageEl || !pillEl) return;
-
-            const rawDate = photoData && photoData.date ? String(photoData.date).trim() : '';
-            dateEl.textContent = rawDate ? rawDate.replace(/-/g, ' · ') : '';
-
-            let photoAgeText = '';
-            if (rawDate && BABY_CONFIG.birthday) {
-                const rawAge = getBabyAge(rawDate);
-                if (rawAge) {
-                    photoAgeText = `拍这张时${rawAge.replace(/了$/, '').trim()}`;
-                }
-            }
-            ageEl.textContent = photoAgeText;
-            dotEl.hidden = !(rawDate && photoAgeText);
-
-            if (photoData && photoData.is_salvaged === true) {
-                pillEl.textContent = '✦ 深海打捞 · 记忆重现';
-                pillEl.classList.add('is-salvaged');
-                pillEl.hidden = false;
-            } else {
-                pillEl.classList.remove('is-salvaged');
-                const channelKey = photoData && photoData.recommend_channel ? String(photoData.recommend_channel) : '';
-                const channelLabel = STYLE2_CHANNEL_LABELS[channelKey] || '';
-                const reason = photoData && photoData.recommend_reason ? String(photoData.recommend_reason).trim() : '';
-                if (channelLabel && reason && reason !== channelLabel && reason.length <= 14) {
-                    pillEl.textContent = `✦ ${channelLabel} · ${reason}`;
-                    pillEl.hidden = false;
-                } else if (channelLabel || reason) {
-                    pillEl.textContent = `✦ ${channelLabel || reason}`;
-                    pillEl.hidden = false;
-                } else {
-                    pillEl.textContent = '';
-                    pillEl.hidden = true;
-                }
-            }
-        }
-
-        // Start slideshow immediately using server logic
-        nextImage();
-        startSlideshowTimer();
+        // Start slideshow immediately using the same guarded path as every other trigger.
+        navigate('next');
 
         // Force Show Polling
         let isForceMode = false;
@@ -286,43 +226,32 @@ document.addEventListener('DOMContentLoaded', () => {
                             console.log("Force inserting:", forceUrl);
                             isForceMode = true;
                             if (slideshowInterval) clearInterval(slideshowInterval);
-                            nextImage();
+                            navigate('next');
                         }
                     } else {
                         if (isForceMode) {
                             isForceMode = false;
                             console.log("Resuming slideshow");
                             startSlideshowTimer();
-                            nextImage();
+                            navigate('next');
                         }
                     }
                 })
                 .catch(err => console.error("Poll error", err));
         }
 
-        function formatRecommendChannelLabel(photoData) {
-            if (!photoData) return '';
-            if (photoData.is_salvaged === true) return '深海打捞';
-            const rawChannel = String(photoData.recommend_channel || '').trim();
-            if (!rawChannel) return '';
-            const extraAliases = {
-                mini_story: '小故事',
-                highlights: '高光时刻'
-            };
-            return STYLE2_CHANNEL_LABELS[rawChannel] || extraAliases[rawChannel] || rawChannel;
-        }
-
         // Functions
         function showImage(photoData, direction = 'next') {
-            if (!photoData || !photoData.url) return;
+            if (!photoData || !photoData.url) {
+                setNavigationLock(false);
+                showSlideshowState('error', '照片数据不可用，请重试。');
+                return;
+            }
 
             currentDisplayedUrl = photoData.url;
 
             const url = getPhotoDisplayUrl(photoData);
             const date = photoData.date;
-
-            updateStyle2Subtitle(photoData);
-            restartStyle2Progress();
 
             // Create Slide Group (starts invisible, opacity:0 via CSS)
             const group = document.createElement('div');
@@ -348,7 +277,7 @@ document.addEventListener('DOMContentLoaded', () => {
             fg.onerror = () => {
                 // 前景图加载失败时跳过当前照片
                 console.warn('Foreground image load failed:', url);
-                setTimeout(() => { if (!isNavigating) nextImage(); }, 3000);
+                setTimeout(() => navigate('next'), 3000);
             };
             fg.src = url;
             if (fg.complete && fg.naturalWidth > 0) {
@@ -365,43 +294,20 @@ document.addEventListener('DOMContentLoaded', () => {
                 const dateEl = document.createElement('div');
                 dateEl.className = 'slide-date';
 
-                const primaryLine = document.createElement('div');
-                primaryLine.className = 'slide-date-primary';
-
-                const channelDot = document.createElement('span');
-                channelDot.className = 'slide-channel-dot';
-                channelDot.setAttribute('aria-hidden', 'true');
-                primaryLine.appendChild(channelDot);
-
-                const channelLabel = formatRecommendChannelLabel(photoData);
-                if (channelLabel) {
-                    const channelSpan = document.createElement('span');
-                    channelSpan.className = 'slide-channel-prefix';
-                    channelSpan.textContent = `${channelLabel} · `;
-                    primaryLine.appendChild(channelSpan);
-                }
-
-                const prefixSpan = document.createElement('span');
-                prefixSpan.className = 'slide-date-prefix';
-                prefixSpan.textContent = '拍摄于: ';
-                primaryLine.appendChild(prefixSpan);
-
-                const valueSpan = document.createElement('span');
-                valueSpan.className = 'slide-date-value';
-                valueSpan.textContent = date;
-                primaryLine.appendChild(valueSpan);
-
-                dateEl.appendChild(primaryLine);
+                // 使用 textContent 防止 XSS
+                dateEl.textContent = `拍摄于: ${date}`;
 
                 // Baby Age Logic (Only if name matches or any tag exists if name is generic)
                 const targetName = window.BABY_CONFIG.name || "宝宝";
                 if (photoData.tags && (photoData.tags.indexOf(targetName) !== -1)) {
                     const ageText = getBabyAge(date);
                     if (ageText) {
-                        const ageLine = document.createElement('div');
-                        ageLine.className = 'slide-age-line';
-                        ageLine.textContent = ageText;
-                        dateEl.appendChild(ageLine);
+                        const ageSpan = document.createElement('span');
+                        ageSpan.style.fontSize = '0.9em';
+                        ageSpan.style.opacity = '0.9';
+                        ageSpan.textContent = ageText;
+                        dateEl.appendChild(document.createElement('br'));
+                        dateEl.appendChild(ageSpan);
                     }
                 }
 
@@ -471,14 +377,13 @@ document.addEventListener('DOMContentLoaded', () => {
                         imgs.forEach(img => { img.src = ''; img.removeAttribute('src'); });
                         fadeOutGroup.remove();
                     }
-                    isNavigating = false;
+                    setNavigationLock(false);
                 }, 2500);
             } else {
-                isNavigating = false;
+                setNavigationLock(false);
             }
 
-            const loading = document.getElementById('loading');
-            if (loading) loading.remove();
+            showSlideshowState('ready');
         }
 
         // ✅ Preload next photo from server into browser cache
@@ -500,25 +405,6 @@ document.addEventListener('DOMContentLoaded', () => {
 
         // Get baby config from backend
         const BABY_CONFIG = window.BABY_CONFIG || { name: '', birthday: '' };
-
-        function updateStyle2BabyCurrentAge() {
-            const ageEl = document.getElementById('style2-baby-age');
-            if (!ageEl || !BABY_CONFIG.birthday) return;
-            const now = new Date();
-            const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
-            const rawAge = getBabyAge(todayStr);
-            if (!rawAge) {
-                ageEl.textContent = '';
-                return;
-            }
-            const cleanAge = rawAge.replace(/了$/, '').trim();
-            if (BABY_CONFIG.name && cleanAge.startsWith(BABY_CONFIG.name)) {
-                const agePart = cleanAge.slice(BABY_CONFIG.name.length).trim();
-                ageEl.textContent = agePart ? `${BABY_CONFIG.name} · ${agePart}` : BABY_CONFIG.name;
-            } else {
-                ageEl.textContent = cleanAge;
-            }
-        }
 
         function getBabyAge(dateStr) {
             if (!dateStr) return null;
@@ -568,8 +454,6 @@ document.addEventListener('DOMContentLoaded', () => {
             return result + "了";
         }
 
-        updateStyle2BabyCurrentAge();
-
         function nextImage() {
             // ✅ Use preloaded photo if available for instant display
             if (preloadedPhoto) {
@@ -588,7 +472,11 @@ document.addEventListener('DOMContentLoaded', () => {
             // Fallback: fetch from server if no preloaded photo ready
             fetch('/api/get_photo', { credentials: 'same-origin' })
                 .then(res => {
-                    if (!res.ok) throw new Error('Failed to load photo');
+                    if (!res.ok) {
+                        const error = new Error('Failed to load photo');
+                        error.status = res.status;
+                        throw error;
+                    }
                     return res.json();
                 })
                 .then(photo => {
@@ -601,8 +489,11 @@ document.addEventListener('DOMContentLoaded', () => {
                 })
                 .catch(err => {
                     console.error("Slideshow error:", err);
-                    isNavigating = false; // Fix: release the lock on error
-                    setTimeout(nextImage, 10000);
+                    setNavigationLock(false);
+                    showSlideshowState(
+                        err.status === 404 ? 'empty' : 'error',
+                        err.status === 404 ? '相册里还没有照片' : '照片加载失败，请检查网络后重试。'
+                    );
                 });
         }
 
@@ -622,46 +513,73 @@ document.addEventListener('DOMContentLoaded', () => {
         function startSlideshowTimer() {
             if (slideshowInterval) clearInterval(slideshowInterval);
             slideshowInterval = setInterval(() => {
-                nextImage();
+                navigate('next');
             }, SLIDE_DURATION);
         }
 
         function resetTimer() {
             startSlideshowTimer();
-            restartStyle2Progress();
         }
 
-        // Event Listeners (Override inline onclicks logic)
-        // Note: Inline onclick="prevImage()" expects global function. 
-        // We will attach listeners directly to elements and expose globals as fallback.
+        function setNavigationLock(locked) {
+            isNavigating = locked;
+            if (prevBtn) prevBtn.disabled = locked;
+            if (nextBtn) nextBtn.disabled = locked;
+        }
+
+        function showSlideshowState(state, message = '') {
+            if (!status || !statusMessage || !retryBtn) return;
+
+            status.hidden = state === 'ready';
+            status.dataset.state = state;
+            retryBtn.hidden = state !== 'error';
+
+            if (state === 'loading') statusMessage.textContent = '正在加载照片…';
+            if (state === 'empty') statusMessage.textContent = message || '相册里还没有照片';
+            if (state === 'error') statusMessage.textContent = message || '照片加载失败，请重试。';
+        }
+
+        function navigate(direction) {
+            if (isNavigating) return;
+
+            setNavigationLock(true);
+            if (direction === 'prev') {
+                prevImage();
+            } else {
+                showSlideshowState('loading');
+                nextImage();
+            }
+            resetTimer();
+        }
+
+        function isEditableTarget(target) {
+            if (!target) return false;
+            return target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT', 'BUTTON'].includes(target.tagName);
+        }
 
         if (prevBtn) {
             prevBtn.onclick = (e) => {
                 e.preventDefault();
-                prevImage();
-                resetTimer();
+                navigate('prev');
             };
         }
         if (nextBtn) {
             nextBtn.onclick = (e) => {
                 e.preventDefault();
-                nextImage();
-                resetTimer();
+                navigate('next');
             };
         }
+        if (retryBtn) {
+            retryBtn.addEventListener('click', () => navigate('next'));
+        }
+
         // Expose functions globally for Android TV remote control (use namespace)
         window.PhotoFrame = window.PhotoFrame || {};
         window.PhotoFrame.prevImage = function () {
-            if (isNavigating) return;
-            isNavigating = true;
-            prevImage();
-            resetTimer();
+            navigate('prev');
         };
         window.PhotoFrame.nextImage = function () {
-            if (isNavigating) return;
-            isNavigating = true;
-            nextImage();
-            resetTimer();
+            navigate('next');
         };
         // 向后兼容：保留全局引用
         window.prevImage = window.PhotoFrame.prevImage;
@@ -669,19 +587,16 @@ document.addEventListener('DOMContentLoaded', () => {
 
         // Keyboard event listener for TV remote D-Pad keys (with debounce)
         document.addEventListener('keydown', function (e) {
+            if (isEditableTarget(e.target)) return;
             if (isNavigating) return; // Debounce: ignore if still transitioning
             switch (e.key) {
                 case 'ArrowLeft':
-                    isNavigating = true;
-                    prevImage();
-                    resetTimer();
+                    navigate('prev');
                     e.preventDefault();
                     break;
                 case 'ArrowRight':
                 case 'Enter':
-                    isNavigating = true;
-                    nextImage();
-                    resetTimer();
+                    navigate('next');
                     e.preventDefault();
                     break;
             }
@@ -694,6 +609,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const input = document.getElementById('chat-input');
         const sendBtn = document.getElementById('chat-send-btn');
         let lastMessageId = null;
+        let messageLoadFailed = false;
 
         // Fetch Messages
         function fetchMessages() {
@@ -703,9 +619,14 @@ document.addEventListener('DOMContentLoaded', () => {
                     return res.json();
                 })
                 .then(data => {
+                    messageLoadFailed = false;
                     renderMessages(data);
                 })
-                .catch(err => console.error('Chat error:', err));
+                .catch(err => {
+                    console.error('Chat error:', err);
+                    if (!messageLoadFailed) showToast('留言加载失败', 'error');
+                    messageLoadFailed = true;
+                });
         }
 
         function escapeHtml(str) {
@@ -715,25 +636,6 @@ document.addEventListener('DOMContentLoaded', () => {
                 .replace(/>/g, '&gt;')
                 .replace(/"/g, '&quot;')
                 .replace(/'/g, '&#39;');
-        }
-
-        function formatMessageTime(ts) {
-            if (!ts) return '';
-            const parsed = new Date(typeof ts === 'string' ? ts.replace(' ', 'T') : ts);
-            if (Number.isNaN(parsed.getTime())) return '';
-            const now = new Date();
-            const hh = String(parsed.getHours()).padStart(2, '0');
-            const mm = String(parsed.getMinutes()).padStart(2, '0');
-            const isSameDay =
-                parsed.getFullYear() === now.getFullYear() &&
-                parsed.getMonth() === now.getMonth() &&
-                parsed.getDate() === now.getDate();
-            if (isSameDay) {
-                return ` · ${hh}:${mm}`;
-            }
-            const m = String(parsed.getMonth() + 1).padStart(2, '0');
-            const d = String(parsed.getDate()).padStart(2, '0');
-            return ` · ${m}-${d} ${hh}:${mm}`;
         }
 
         function renderMessages(messages) {
@@ -746,12 +648,13 @@ document.addEventListener('DOMContentLoaded', () => {
 
             messages.forEach(msg => {
                 const row = document.createElement('div');
-                const isMine = msg.sender === CURRENT_USER;
-                row.className = `message-row ${isMine ? 'my-message' : 'their-message'}`;
+                row.className = `message-row ${msg.sender === CURRENT_USER ? 'my-message' : 'their-message'}`;
 
-                const timeSuffix = formatMessageTime(msg.timestamp);
-                const senderText = `${escapeHtml(msg.sender || '家人')}${escapeHtml(timeSuffix)}`;
-                const nameHtml = `<div class="sender-name${isMine ? ' my-sender-name' : ''}">${senderText}</div>`;
+                // Show name for others
+                let nameHtml = '';
+                if (msg.sender !== CURRENT_USER) {
+                    nameHtml = `<div class="sender-name">${escapeHtml(msg.sender)}</div>`;
+                }
 
                 row.innerHTML = `
                     ${nameHtml}
@@ -768,7 +671,13 @@ document.addEventListener('DOMContentLoaded', () => {
 
         function sendMessage() {
             const content = input.value.trim();
-            if (!content) return;
+            if (!content || (sendBtn && sendBtn.disabled)) return;
+
+            const originalLabel = sendBtn ? sendBtn.textContent : '';
+            if (sendBtn) {
+                sendBtn.disabled = true;
+                sendBtn.textContent = '发送中…';
+            }
 
             fetch('/api/send', {
                 method: 'POST',
@@ -787,6 +696,12 @@ document.addEventListener('DOMContentLoaded', () => {
                 .catch(err => {
                     console.error('Send error:', err);
                     showToast('发送失败', 'error');
+                })
+                .finally(() => {
+                    if (sendBtn) {
+                        sendBtn.disabled = false;
+                        sendBtn.textContent = originalLabel;
+                    }
                 });
         }
 
@@ -795,8 +710,11 @@ document.addEventListener('DOMContentLoaded', () => {
         }
 
         if (input) {
-            input.addEventListener('keypress', (e) => {
-                if (e.key === 'Enter') sendMessage();
+            input.addEventListener('keydown', (e) => {
+                if (e.key !== 'Enter') return;
+                e.preventDefault();
+                e.stopPropagation();
+                sendMessage();
             });
         }
 
@@ -1163,7 +1081,14 @@ document.addEventListener('DOMContentLoaded', () => {
 
         loadGallery();
     }
-});
+}
+
+// React 壳会在 DOMContentLoaded 之后注入本文件，因此不能只等那一次事件。
+if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', startPhotoFrame);
+} else {
+    startPhotoFrame();
+}
 
 
 // ========== 样式 4: 照片比例检测（已整合进 initSlideshow 的 fg.onload） ==========

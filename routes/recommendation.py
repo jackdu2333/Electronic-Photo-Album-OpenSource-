@@ -3,10 +3,12 @@
 V3.0 Memory Curator 多频道推荐引擎
 """
 import logging
+import time
 
 from flask import Blueprint, jsonify
 
-from services.recommendation import RecommendationService
+from services.ai_service import approved_captions, next_playlist_photo
+from services.recommendation import RecommendationService, get_force_show_state
 
 logger = logging.getLogger(__name__)
 
@@ -26,10 +28,22 @@ def get_photo():
     Returns:
         JSON: 推荐照片或 404
     """
-    photo = RecommendationService.get_next_photo()
+    force_img, force_expiry = get_force_show_state()
+    if force_img and time.time() < force_expiry:
+        photo = RecommendationService.get_next_photo()
+    else:
+        try:
+            photo = next_playlist_photo()
+        except Exception as exc:
+            logger.warning('AI playlist playback failed; using rules: %s', type(exc).__name__)
+            photo = None
+    photo = photo or RecommendationService.get_next_photo()
 
     if not photo:
         return jsonify({'error': 'No photos available'}), 404
+
+    if photo.get('id'):
+        photo['ai_captions'] = approved_captions(photo['id'])
 
     resp = jsonify(photo)
     resp.headers['Cache-Control'] = 'no-store'

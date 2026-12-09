@@ -49,8 +49,13 @@ htmlcov/
 
 # Documentation (not needed in image)
 docs/
+.qoder/
 CHANGELOG.md
-CODE_REVIEW_REPORT.md
 
 # Playwright
 .playwright-mcp/
+
+# Frontend
+frontend/node_modules/
+static/frame/
+cache/

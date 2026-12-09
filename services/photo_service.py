@@ -7,15 +7,16 @@ PhotoMetadataService（JSON 元数据兼容），对上层提供统一的照片 
 
 设计目标：
 - 前端完全不知道照片来自哪里，只消费统一照片对象
-- 推荐引擎继续使用 get_photo_index() 获取标准格式
+- 管理端列表仍可用 get_photo_index()；播放推荐按频道查询，不读全表
 - 旧接口保持兼容，底层切换到新服务
 """
 import logging
+import re
 from datetime import datetime
 from typing import Any, Dict, List, Optional
 
 from config import config
-from services.database import PhotoDAO
+from services.database import PhotoDAO, get_db_connection
 from services.metadata import PhotoMetadataService
 from services.photo_source import (
     DesktopFolderPhotoSource,
@@ -26,6 +27,24 @@ from services.photo_source import (
 )
 
 logger = logging.getLogger(__name__)
+
+_TAG_SPLIT = re.compile(r"[\s,，;；|、/]+")
+
+
+def _tag_models(raw: str) -> List[Dict[str, str]]:
+    """与瀑布流筛选使用同一套标签切分，避免前后端结果不一致。"""
+    parts = [part.strip() for part in _TAG_SPLIT.split(raw or "") if part.strip()]
+    if not parts:
+        return [{"key": "__untagged__", "label": "未分类"}]
+    seen = set()
+    result = []
+    for tag in parts:
+        key = tag.lower()
+        if key in seen:
+            continue
+        seen.add(key)
+        result.append({"key": key, "label": tag})
+    return result
 
 
 def _make_display_url(photo_id: str) -> str:
@@ -134,9 +153,24 @@ class PhotoService:
         # 重新加载 JSON 元数据
         PhotoMetadataService.load()
         metadata = PhotoMetadataService.all()
+        existing_rows = {
+            row['url']: row
+            for row in PhotoDAO.get_all_v3(include_missing=True)
+            if row.get('url')
+        }
+
+        # 用户主动移除的照片不再重新入库
+        conn = get_db_connection()
+        try:
+            removed_ids = {
+                row['photo_id']
+                for row in conn.execute("SELECT photo_id FROM removed_photos").fetchall()
+            }
+        finally:
+            conn.close()
 
         # 扫描所有源
-        all_items = registry.scan_all()
+        all_items = [item for item in registry.scan_all() if item['id'] not in removed_ids]
         logger.info(f"PhotoService.rescan: found {len(all_items)} photos from all sources")
 
         # 按 source_type 分组，用于后续 missing 标记
@@ -179,6 +213,24 @@ class PhotoService:
             # 便签
             note_title = meta.get('note_title', '')
             note_body = meta.get('note_body', '')
+            # SQLite 里已经有的字段不再被旧 JSON 覆盖。JSON 只补尚未入库的空值。
+            existing = existing_rows.get(url)
+            if existing:
+                if existing.get('date') is not None:
+                    date_str = existing.get('date')
+                    month = None
+                    if date_str:
+                        try:
+                            month = datetime.strptime(date_str, '%Y-%m-%d').month
+                        except ValueError:
+                            month = existing.get('month')
+                if existing.get('tags') is not None:
+                    tags = existing.get('tags') or ''
+                if existing.get('note_title') is not None:
+                    note_title = existing.get('note_title') or ''
+                if existing.get('note_body') is not None:
+                    note_body = existing.get('note_body') or ''
+                weight = PhotoService._calculate_weight(tags, tag_weights)
 
             # 构建照片记录
             photo = {
@@ -261,6 +313,51 @@ class PhotoService:
         return [PhotoService._to_api_dict(row) for row in rows]
 
     @staticmethod
+    def gallery_page(
+        tag: str = "all",
+        limit: int = 24,
+        offset: int = 0,
+        include_stats: bool = False,
+    ) -> Dict[str, Any]:
+        """策展页分页。未筛选时用 SQL 分页；标签筛选同样下推 SQL，不取整表。"""
+        stats: List[Dict[str, Any]] = []
+        identities = PhotoDAO.list_id_tags() if include_stats else []
+        if include_stats:
+            counts: Dict[str, Dict[str, Any]] = {}
+            for row in identities:
+                for model in _tag_models(row.get("tags") or ""):
+                    current = counts.get(model["key"])
+                    if current is None:
+                        counts[model["key"]] = {
+                            "key": model["key"],
+                            "label": model["label"],
+                            "count": 1,
+                        }
+                    else:
+                        current["count"] += 1
+            stats = sorted(counts.values(), key=lambda item: item["count"], reverse=True)[:12]
+
+        if tag and tag != "all":
+            total, page = PhotoDAO.page_by_tag(tag, limit, offset)
+        else:
+            total = PhotoDAO.count_visible()
+            page = PhotoDAO.get_all_v3(limit=limit, offset=offset)
+        items = []
+        for row in page:
+            item = PhotoService._to_api_dict(row)
+            photo_id = row.get("id") or ""
+            item["url"] = row.get("url") or ""
+            item["thumb_url"] = "/api/photos/" + photo_id + "/thumb" if photo_id else item.get("display_url", "")
+            items.append(item)
+        return {
+            "items": items,
+            "total": total,
+            "offset": offset,
+            "limit": limit,
+            "tags": stats,
+        }
+
+    @staticmethod
     def get_photo(photo_id: str) -> Optional[Dict[str, Any]]:
         """根据 photo id 获取单张照片信息"""
         row = PhotoDAO.get_by_id(photo_id)
@@ -291,6 +388,40 @@ class PhotoService:
     # ──────────────────────────────────────────
     #  照片修改
     # ──────────────────────────────────────────
+
+    @staticmethod
+    def find_by_url(url: str) -> Optional[Dict[str, Any]]:
+        """按旧的相对路径查找照片原始记录。"""
+        return PhotoDAO.get_by_url(url)
+
+    @staticmethod
+    def add_imported_photo(url: str, date: Optional[str], month: Optional[int],
+                           tags: str, weight: float) -> Dict[str, Any]:
+        """把上传目录里的新文件写成完整 v3 记录。"""
+        from services.photo_source import _generate_photo_id
+
+        source_type = 'imported_copy'
+        source_ref = url.replace('\\', '/')
+        photo_id = _generate_photo_id(source_type, source_ref)
+        record = {
+            'id': photo_id,
+            'url': url,
+            'source_type': source_type,
+            'source_ref': source_ref,
+            'display_url': _make_display_url(photo_id),
+            'date': date,
+            'month': month,
+            'tags': tags,
+            'weight': weight,
+            'missing': False,
+        }
+        PhotoDAO.upsert_v3(record)
+        return record
+
+    @staticmethod
+    def remove_by_url(url: str) -> bool:
+        """按相对路径删除索引记录，不删除原文件。"""
+        return PhotoDAO.delete_by_url(url)
 
     @staticmethod
     def update_metadata(
@@ -334,17 +465,6 @@ class PhotoService:
             final_note_title, final_note_body,
         )
 
-        # 同步到 JSON 元数据（兼容旧逻辑，失败只记 warning）
-        try:
-            PhotoMetadataService.update(
-                row['url'], final_date, final_tags,
-                note_title=final_note_title,
-                note_body=final_note_body,
-            )
-            PhotoMetadataService.save()
-        except Exception as e:
-            logger.warning(f"JSON metadata sync failed (non-fatal): {e}")
-
         return True
 
     @staticmethod
@@ -352,10 +472,32 @@ class PhotoService:
         """
         从电子相册中移除引用（不删除原文件）。
 
+        用户决定持久化到 removed_photos：重新扫描不会让已移除的照片复活
+        （bulk_upsert_v3 在同一事务内清理已移除集合，扫描与移除并发时同样成立）。
+        如需恢复，手工删除 removed_photos 表中对应行后重新扫描。
+
         Returns:
             是否移除成功
         """
-        return PhotoDAO.delete_by_id(photo_id)
+        conn = get_db_connection()
+        try:
+            conn.execute("BEGIN IMMEDIATE")
+            row = conn.execute(
+                "SELECT url FROM photos WHERE id = ?", (photo_id,)
+            ).fetchone()
+            conn.execute(
+                "INSERT OR IGNORE INTO removed_photos (photo_id, url) VALUES (?, ?)",
+                (photo_id, row['url'] if row else None),
+            )
+            conn.execute("DELETE FROM photos WHERE id = ?", (photo_id,))
+            conn.execute("DELETE FROM photo_ai WHERE photo_id = ?", (photo_id,))
+            conn.commit()
+            return True
+        except Exception:
+            conn.rollback()
+            raise
+        finally:
+            conn.close()
 
     # ──────────────────────────────────────────
     #  旧接口兼容层（供推荐引擎和旧 API 使用）
@@ -366,10 +508,11 @@ class PhotoService:
         """
         兼容旧 get_photo_index() 接口。
 
-        返回推荐引擎需要的标准格式：
+        返回管理端列表使用的标准格式：
         [{url, date, month, tags, weight, view_count}, ...]
 
         优先从数据库读取，过滤掉 missing 的照片。
+        播放推荐不要调用这个方法。
         """
         try:
             rows = PhotoDAO.get_all_v3(include_missing=False)
@@ -384,6 +527,8 @@ class PhotoService:
                     'tags': row.get('tags', ''),
                     'weight': row.get('weight', 1.0),
                     'view_count': row.get('view_count', 0),
+                    'note_title': row.get('note_title') or '',
+                    'note_body': row.get('note_body') or '',
                 }
                 for row in rows
             ]
@@ -418,6 +563,8 @@ class PhotoService:
     @staticmethod
     def _to_api_dict(row: Dict[str, Any]) -> Dict[str, Any]:
         """将 DB 行转换为 v3.0 API 响应字典"""
+        source_type = row.get('source_type', 'imported_copy')
+        source_ref = row.get('source_ref', '')
         return {
             'id': row.get('id', ''),
             'display_url': row.get('display_url', _make_display_url(row.get('id', ''))),
@@ -426,7 +573,9 @@ class PhotoService:
             'tags': row.get('tags', ''),
             'note_title': row.get('note_title', ''),
             'note_body': row.get('note_body', ''),
-            'source_type': row.get('source_type', 'imported_copy'),
+            'source_type': source_type,
+            # 仅导入副本的 source_ref 是文件名；desktop_folder 是本机绝对路径，不外泄
+            'filename': source_ref if source_type == 'imported_copy' else None,
             'missing': bool(row.get('missing', 0)),
             'weight': row.get('weight', 1.0),
             'view_count': row.get('view_count', 0),

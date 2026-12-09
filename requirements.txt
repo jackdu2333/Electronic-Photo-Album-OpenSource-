@@ -3,6 +3,7 @@ Flask>=2.3.0
 Flask-BasicAuth>=0.2.0
 Flask-WTF>=1.2.0
 gunicorn>=21.0.0
+waitress>=3.0.0
 werkzeug>=2.3.0
 
 # Image Processing

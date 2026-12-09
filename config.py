@@ -72,6 +72,7 @@ class Config:
         self.WEATHER_LAT = self._get_float('WEATHER_LAT', 31.3041, min_val=-90.0, max_val=90.0)
         self.WEATHER_LON = self._get_float('WEATHER_LON', 120.5954, min_val=-180.0, max_val=180.0)
         self.WEATHER_ENABLED = self._get_bool('WEATHER_ENABLED', True)
+        self.AI_TIMEZONE = os.environ.get('AI_TIMEZONE', 'Asia/Shanghai').strip() or 'Asia/Shanghai'
 
         # 标签权重配置
         self.TAG_WEIGHTS = self._parse_weights(os.environ.get('TAG_WEIGHTS', '宝宝：1.8，露营：1.5，旅行：1.3'))
@@ -114,6 +115,14 @@ class Config:
             'INDEX_REBUILD_INTERVAL_SECONDS', 1800, min_val=60, max_val=86400
         )
         self.ENABLE_BACKGROUND_INDEX_REBUILD = self._get_bool('ENABLE_BACKGROUND_INDEX_REBUILD', True)
+
+        # 启动时全量扫描。多 worker 部署（Gunicorn）应设 PHOTO_SCAN_ON_STARTUP=false，
+        # 改为入口显式执行 tools/initial_scan.py，避免每个 worker 重复扫描与锁竞争。
+        self.STARTUP_SCAN = self._get_bool('PHOTO_SCAN_ON_STARTUP', True)
+
+        # AI 自动分析后台执行间隔（秒）。0 = 关闭后台执行。
+        # 自动化开关仍在 /admin/ai 页控制；多 worker 下由分析领取锁避免重复调用模型。
+        self.AI_AUTO_ANALYZE_INTERVAL = self._get_int('AI_AUTO_ANALYZE_INTERVAL', 60, min_val=0)
 
         # 上传文件夹
         self.UPLOAD_FOLDER = os.environ.get('UPLOAD_FOLDER', 'static/photos')

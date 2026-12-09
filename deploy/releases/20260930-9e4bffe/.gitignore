@@ -1,0 +1,99 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+venv/
+.env
+*.pyc
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# Android
+.gradle/
+local.properties
+.idea/
+.DS_Store
+/build
+/captures
+.externalNativeBuild
+.cxx
+*.apk
+*.aab
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Node.js
+node_modules/
+static/frame/
+cache/
+
+# Electron build output
+desktop/dist/
+output/
+
+# Project Specific
+backups/
+static/photos/
+uploads/
+!static/photos/.keep
+!uploads/.keep
+logs/
+data/
+
+# Database
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
+
+# Data files
+photo_metadata.json
+messages.json
+
+# Docker
+docker-compose.override.yml
+
+# Certificates
+*.pem
+*.key
+*.crt
+
+# Secrets
+secrets/
+ai_credentials.json
+cookies.txt
+*.cookie
+
+# Android Project (已包含在开源版本中，用于 CI 构建)
+# android_project/
+
+# Temporary files
+tmp_*.html
+preview-*.html
+preview-*.bak
+templates/*.bak*
+static/*.bak.*
+*-preview*.png
+index-*.png
+login-preview*.png
+downloaded_script.js
+
+# Private local notes
+.private-docs/
+
+# Misc artifacts
+Gemini_Generated_Image_*
+test_route.py
+.qoder/

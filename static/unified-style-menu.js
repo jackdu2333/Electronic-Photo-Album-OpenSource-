@@ -2,34 +2,139 @@
     if (window.__UNIFIED_STYLE_MENU_INIT__) return;
     window.__UNIFIED_STYLE_MENU_INIT__ = true;
 
-    const STYLE_ITEMS = [
-        { id: 'style1', displayOrder: 1, title: '经典分栏', desc: '照片与信息均衡呈现', group: 'home' },
-        { id: 'style2', displayOrder: 2, title: '沉浸全屏', desc: '主图更强，适合单图展示', group: 'home' },
-        { id: 'style3', displayOrder: 3, title: '画廊展签', desc: '展签式信息布局', group: 'home' },
-        { id: 'style4', displayOrder: 4, title: '悬浮玻璃', desc: '透明信息卡与大图同屏', group: 'home' },
-        { id: 'style6', displayOrder: 5, title: '浅色海报', desc: '更适合明亮大屏环境', group: 'home' },
-        { id: 'style7', displayOrder: 6, title: '日式禅意', desc: '圆形主图与竖签构图', group: 'immersive' },
-        { id: 'style8', displayOrder: 7, title: '赛博朋克', desc: '高对比霓虹氛围', group: 'immersive' },
-        { id: 'style9', displayOrder: 8, title: '和风木质', desc: '木框舞台与柔和背景', group: 'immersive' },
-        { id: 'style10', displayOrder: 9, title: '北欧极简', desc: '留白克制，环境轻动', group: 'immersive' },
-        { id: 'style11', displayOrder: 10, title: '复古胶片', desc: '胶片边框与怀旧质感', group: 'immersive' },
-        { id: 'style12', displayOrder: 11, title: '悬浮画框', desc: '主图悬浮，层次更轻', group: 'immersive' },
-        { id: 'style13', displayOrder: 12, title: '瀑布流', desc: '多图瀑布墙展示', group: 'curation' },
-        { id: 'style14', displayOrder: 13, title: '全景卷轴', desc: '横向叙事与长图浏览', group: 'curation' },
-        { id: 'style15', displayOrder: 14, title: '拍立得墙', desc: '便签与翻转卡片交互', group: 'curation' },
-                { id: 'style16', displayOrder: 15, title: '艺术画廊', desc: '策展式展卡浏览', group: 'curation' },
-        { id: 'style17', displayOrder: 16, title: 'Hi-Fi 黑胶唱片', desc: '黑胶唱片封套与复古 VU 仪表盘', group: 'curation' },
-        { id: 'style18', displayOrder: 17, title: '空间折光光轨', desc: '3D 棱镜折光与环形时间光轨', group: 'curation' },
-        { id: 'style19', displayOrder: 18, title: '建筑折纸双平面', desc: '前后景深错位与建筑学留白', group: 'curation' },
-        { id: 'style20', displayOrder: 19, title: '家庭录像带', desc: 'REC 取景器、走带时间码与磁带日期戳', group: 'curation' },
-        { id: 'style21', displayOrder: 20, title: '生活便当', desc: '照片主菜配时钟天气留言的磁贴网格', group: 'curation' }
-    ];
+    // 序号、分组与文案统一来自后端单一数据源（shared/themes.json，经 /api/theme 下发）。
+    // 本文件只负责渲染，不再维护独立的主题清单。
+    let MENU_THEMES = [];
+    let MENU_GROUPS = [];
+    let FAVORITE_THEMES = [];
+    const FAVORITES_STORAGE_KEY = 'photoFrameFavoriteThemes';
+    const lastCaptionIndex = new Map();
+    let captionRequest = 0;
+    let captionNode = null;
 
-    const GROUPS = [
-        { id: 'home', title: '主屏系列', desc: '适合首页常亮与基础信息同屏' },
-        { id: 'immersive', title: '沉浸系列', desc: '适合单图展示、氛围强化与轻交互' },
-        { id: 'curation', title: '策展系列', desc: '适合照片墙、卷轴与画廊式浏览' }
-    ];
+    function getLocalFavorites() {
+        try {
+            const raw = localStorage.getItem(FAVORITES_STORAGE_KEY);
+            if (raw) {
+                const parsed = JSON.parse(raw);
+                if (Array.isArray(parsed)) return parsed.filter(function (x) { return typeof x === 'string'; });
+            }
+        } catch (_) {}
+        return [];
+    }
+
+    function saveLocalFavorites(list) {
+        try {
+            localStorage.setItem(FAVORITES_STORAGE_KEY, JSON.stringify(list));
+        } catch (_) {}
+    }
+
+    function getCsrfToken() {
+        const meta = document.querySelector('meta[name="csrf-token"]');
+        return meta ? (meta.getAttribute('content') || '') : '';
+    }
+
+    function syncFavoritesToServer(list, previousList) {
+        const headers = { 'Content-Type': 'application/json' };
+        const csrfToken = getCsrfToken();
+        if (csrfToken) {
+            headers['X-CSRFToken'] = csrfToken;
+        }
+        fetch('/api/theme/favorites', {
+            method: 'POST',
+            headers: headers,
+            credentials: 'same-origin',
+            body: JSON.stringify({ favorites: list })
+        }).then(function (response) {
+            if (!response.ok) {
+                console.warn('Sync favorites to server failed with status:', response.status);
+                if (Array.isArray(previousList)) {
+                    FAVORITE_THEMES = previousList;
+                    saveLocalFavorites(FAVORITE_THEMES);
+                    if (window.__refreshFavoritesUI) window.__refreshFavoritesUI();
+                }
+                return null;
+            }
+            return response.json();
+        }).then(function (data) {
+            if (data && Array.isArray(data.favorites)) {
+                FAVORITE_THEMES = data.favorites;
+                saveLocalFavorites(FAVORITE_THEMES);
+                if (window.__refreshFavoritesUI) window.__refreshFavoritesUI();
+            }
+        }).catch(function (err) {
+            console.warn('Sync favorites to server failed:', err);
+            if (Array.isArray(previousList)) {
+                FAVORITE_THEMES = previousList;
+                saveLocalFavorites(FAVORITE_THEMES);
+                if (window.__refreshFavoritesUI) window.__refreshFavoritesUI();
+            }
+        });
+    }
+
+
+
+
+    function positionCaption() {
+        if (!captionNode || captionNode.hidden) return;
+        const image = document.querySelector('.slide-group.active .slide, #main-photo, #main-img, #photo-display');
+        if (!image) { captionNode.style.visibility = 'hidden'; return; }
+        const rect = image.getBoundingClientRect();
+        if (rect.width < 180 || rect.height < 150) { captionNode.style.visibility = 'hidden'; return; }
+        const width = Math.min(rect.width - 24, 560);
+        captionNode.style.width = width + 'px';
+        captionNode.style.left = (rect.left + (rect.width - width) / 2) + 'px';
+        captionNode.style.top = Math.max(rect.top + 16, rect.bottom - 76) + 'px';
+        captionNode.style.visibility = 'visible';
+    }
+
+    function ensureCaptionNode() {
+        const reactNode = document.querySelector('#ai-photo-caption[data-managed="react"]');
+        if (reactNode) return reactNode;
+        if (captionNode) return captionNode;
+        const style = document.createElement('style');
+        style.textContent = '#ai-photo-caption{position:fixed;z-index:60;pointer-events:none;text-align:center;color:#fff;font:500 17px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;text-shadow:0 1px 5px #000,0 2px 12px #000;overflow-wrap:anywhere;max-height:3em;overflow:hidden}#ai-photo-caption[hidden]{display:none}@media(max-width:640px){#ai-photo-caption{font-size:14px}}';
+        document.head.appendChild(style);
+        captionNode = document.createElement('div');
+        captionNode.id = 'ai-photo-caption';
+        captionNode.hidden = true;
+        document.body.appendChild(captionNode);
+        window.addEventListener('resize', positionCaption);
+        return captionNode;
+    }
+
+    function showCaption(photo) {
+        if (document.querySelector('[data-managed="react"]') || document.getElementById('frame-root')) {
+            if (captionNode && !captionNode.hasAttribute('data-managed')) {
+                captionNode.hidden = true;
+                captionNode.style.visibility = 'hidden';
+            }
+            return;
+        }
+        const node = ensureCaptionNode();
+        const requestId = ++captionRequest;
+        node.hidden = true;
+        node.style.visibility = 'hidden';
+        const apply = function (captions) {
+            if (requestId !== captionRequest || !Array.isArray(captions) || !captions.length) return;
+            const key = photo.id || photo.url;
+            const previous = lastCaptionIndex.get(key);
+            const options = captions.map(function (_, index) { return index; }).filter(function (index) { return index !== previous; });
+            const index = options.length ? options[Math.floor(Math.random() * options.length)] : 0;
+            lastCaptionIndex.set(key, index);
+            node.textContent = captions[index];
+            node.hidden = false;
+            window.requestAnimationFrame(positionCaption);
+            window.setTimeout(positionCaption, 250);
+            window.setTimeout(positionCaption, 1000);
+        };
+        if (Array.isArray(photo.ai_captions)) { apply(photo.ai_captions); return; }
+        if (!photo.id) return;
+        fetch('/api/photos/' + encodeURIComponent(photo.id) + '/captions', { credentials: 'same-origin' })
+            .then(function (response) { return response.ok ? response.json() : null; })
+            .then(function (data) { if (data) apply(data.captions); })
+            .catch(function () { /* 短句不可用不影响照片。 */ });
+    }
 
     function formatDisplayOrder(value) {
         return 'No.' + String(value).padStart(2, '0');
@@ -57,9 +162,32 @@
     }
 
     function getStyleItem(themeId) {
-        return STYLE_ITEMS.find(function (item) {
+        return MENU_THEMES.find(function (item) {
             return item.id === themeId;
-        }) || STYLE_ITEMS[1];
+        }) || null;
+    }
+
+    function loadCatalog() {
+        // 带一次重试；两次都失败则放弃渲染菜单，不影响页面本身
+        return fetch('/api/theme', { credentials: 'same-origin' })
+            .then(function (response) {
+                if (!response.ok) throw new Error('status ' + response.status);
+                return response.json();
+            })
+            .then(function (data) {
+                MENU_THEMES = (data.available_themes || [])
+                    .filter(function (item) { return item.group && item.group !== 'system'; })
+                    .sort(function (a, b) { return (a.display_order || 0) - (b.display_order || 0); });
+                MENU_GROUPS = data.groups || [];
+                if (Array.isArray(data.favorites)) {
+                    FAVORITE_THEMES = data.favorites;
+                    saveLocalFavorites(FAVORITE_THEMES);
+                } else {
+                    FAVORITE_THEMES = getLocalFavorites();
+                }
+                if (!MENU_THEMES.length) throw new Error('empty catalog');
+                return data;
+            });
     }
 
     function canOpenAndroidServerSetup() {
@@ -350,11 +478,41 @@
                 box-shadow: inset 0 0 0 1px rgba(255, 214, 146, 0.10), 0 14px 30px rgba(0, 0, 0, 0.24);
             }
 
+            .usm-favorites-group {
+                margin-top: 4px;
+                margin-bottom: 16px;
+                padding: 12px;
+                border-radius: 18px;
+                background: linear-gradient(135deg, rgba(255, 214, 146, 0.08), rgba(255, 255, 255, 0.02));
+                border: 1px solid rgba(255, 214, 146, 0.22);
+                box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25);
+            }
+
+            .usm-favorites-group .usm-group-head {
+                margin: 0 2px 10px;
+            }
+
+            .usm-fav-head-row {
+                display: flex;
+                align-items: center;
+                gap: 8px;
+            }
+
+            .usm-fav-badge {
+                padding: 2px 7px;
+                border-radius: 999px;
+                background: rgba(255, 214, 146, 0.2);
+                color: #ffdca0;
+                font-size: 11px;
+                font-weight: 700;
+            }
+
             .usm-item-index {
                 font-size: 11px;
                 letter-spacing: 0.12em;
                 text-transform: uppercase;
                 color: #ffdca0;
+                padding-right: 76px;
             }
 
             .usm-item strong {
@@ -381,10 +539,17 @@
                 letter-spacing: 0.04em;
             }
 
-            .usm-item-state {
+            .usm-item-actions {
                 position: absolute;
-                top: 12px;
-                right: 12px;
+                top: 10px;
+                right: 10px;
+                display: flex;
+                align-items: center;
+                gap: 6px;
+                z-index: 2;
+            }
+
+            .usm-item-state {
                 padding: 3px 7px;
                 border-radius: 999px;
                 border: 1px solid rgba(255, 214, 146, 0.2);
@@ -392,6 +557,70 @@
                 color: #ffe3ae;
                 font-size: 10px;
                 letter-spacing: 0.08em;
+                line-height: 1.2;
+                white-space: nowrap;
+            }
+
+            .usm-fav-btn {
+                appearance: none;
+                border: 1px solid rgba(255, 255, 255, 0.12);
+                background: rgba(255, 255, 255, 0.05);
+                color: rgba(255, 255, 255, 0.38);
+                width: 28px;
+                height: 28px;
+                border-radius: 999px;
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+                cursor: pointer;
+                padding: 0;
+                transition: all 0.2s ease;
+                position: relative;
+            }
+
+            .usm-fav-btn::before {
+                content: "";
+                position: absolute;
+                inset: -6px;
+                border-radius: 999px;
+            }
+
+            .usm-fav-btn:hover {
+                background: rgba(255, 255, 255, 0.14);
+                color: #ffffff;
+                border-color: rgba(255, 255, 255, 0.25);
+                transform: scale(1.08);
+            }
+
+            .usm-fav-btn svg {
+                width: 14px;
+                height: 14px;
+                fill: none;
+                stroke: currentColor;
+                stroke-width: 2;
+                stroke-linecap: round;
+                stroke-linejoin: round;
+                pointer-events: none;
+                transition: transform 0.18s ease, fill 0.18s ease;
+            }
+
+            .usm-fav-btn.is-favorite {
+                background: rgba(255, 214, 146, 0.16);
+                border-color: rgba(255, 214, 146, 0.42);
+                color: #ffdca0;
+                box-shadow: 0 0 10px rgba(255, 214, 146, 0.22);
+            }
+
+            .usm-fav-btn.is-favorite svg {
+                fill: #ffdca0;
+                stroke: #ffdca0;
+                transform: scale(1.05);
+            }
+
+            .usm-fav-btn.is-favorite:hover {
+                background: rgba(255, 214, 146, 0.26);
+                border-color: rgba(255, 214, 146, 0.65);
+                box-shadow: 0 0 14px rgba(255, 214, 146, 0.45);
             }
 
             #unified-photo-nav {
@@ -469,15 +698,30 @@
         if (!rawSrc) return null;
         const marker = '/static/photos/';
         const idx = rawSrc.indexOf(marker);
-        if (idx < 0) return null;
-        let path = rawSrc.slice(idx + marker.length);
-        path = path.split('?')[0].split('#')[0];
-        if (!path) return null;
-        try {
-            return decodeURIComponent(path);
-        } catch (_) {
-            return path;
+        if (idx >= 0) {
+            let path = rawSrc.slice(idx + marker.length);
+            path = path.split('?')[0].split('#')[0];
+            if (!path) return null;
+            try {
+                return decodeURIComponent(path);
+            } catch (_) {
+                return path;
+            }
         }
+        // v3 显示地址：/api/photos/<id>/image（或 /thumb），直接返回照片 id
+        const apiMarker = '/api/photos/';
+        const apiIdx = rawSrc.indexOf(apiMarker);
+        if (apiIdx >= 0) {
+            let apiPath = rawSrc.slice(apiIdx + apiMarker.length).split('?')[0].split('#')[0];
+            apiPath = apiPath.replace(/\/(image|thumb)$/, '');
+            if (!apiPath) return null;
+            try {
+                return decodeURIComponent(apiPath);
+            } catch (_) {
+                return apiPath;
+            }
+        }
+        return null;
     }
 
     function normalizePhotoEntry(input) {
@@ -490,8 +734,10 @@
         if (!url && !input.display_url) return null;
 
         return {
+            id: input.id || '',
             url: url,
             display_url: input.display_url || '',  // v3.0: 保留 display_url
+            ai_captions: input.ai_captions,
             date: input.date || '',
             tags: input.tags || '',
             note_title: input.note_title || '',
@@ -524,6 +770,7 @@
         if (!photo) return null;
 
         window.__currentPhotoMeta = photo;
+        showCaption(photo);
         document.body.classList.toggle('has-salvaged-photo', photo.is_salvaged === true);
 
         document.querySelectorAll('[data-photo-date-target]').forEach(function (node) {
@@ -545,15 +792,28 @@
     window.__applyUnifiedPhotoMeta = applyPhotoMetaToDom;
 
     function getCurrentPhotoEntryFromDom() {
+        const mainPhoto = document.getElementById('main-photo') || document.getElementById('main-img');
         const knownMeta = normalizePhotoEntry(window.__currentPhotoMeta);
-        if (knownMeta) {
-            return knownMeta;
-        }
 
-        const mainPhoto = document.getElementById('main-photo');
         if (mainPhoto && mainPhoto.src) {
             const parsed = parsePhotoUrlFromSrc(mainPhoto.src);
-            if (parsed) return { url: parsed };
+            if (parsed) {
+                if (knownMeta) {
+                    const parsedStr = String(parsed);
+                    const matchId = Boolean(knownMeta.id && (knownMeta.id === parsedStr || (knownMeta.display_url && knownMeta.display_url.indexOf(parsedStr) >= 0)));
+                    const matchUrl = Boolean(knownMeta.url && (knownMeta.url === parsedStr || (knownMeta.display_url && knownMeta.display_url.indexOf(parsedStr) >= 0)));
+                    if (matchId || matchUrl) {
+                        return knownMeta;
+                    }
+                    window.__currentPhotoMeta = null;
+                }
+                // v3 显示地址解析出的是照片 id（无斜杠），captions 接口按 id 查询
+                return parsed.indexOf('/') >= 0 ? { url: parsed } : { id: parsed };
+            }
+        }
+
+        if (knownMeta) {
+            return knownMeta;
         }
 
         const framePhoto = document.querySelector('.photo-frame img');
@@ -607,6 +867,35 @@
         }
 
         applyPhotoMetaToDom(photo);
+    }
+
+    // React 引擎换图只更新内部状态绑定的 <img src>，不经过 applyPhotoUrlToDom。
+    // 监听主图 src 变化，让 AI 字幕（showCaption）在 React 主题上同样生效。
+    let lastCaptionSrc = null;
+    let captionSrcTimer = null;
+
+    function onMainImageSrcMaybeChanged(target) {
+        if (!target || (target.id !== 'main-photo' && target.id !== 'main-img')) return;
+        const src = target.getAttribute('src');
+        if (!src || src === lastCaptionSrc) return;
+        lastCaptionSrc = src;
+        if (captionSrcTimer) clearTimeout(captionSrcTimer);
+        // 等 React 把最终地址写稳（加载器可能连续改写 src）
+        captionSrcTimer = setTimeout(function () {
+            const entry = getCurrentPhotoEntryFromDom();
+            if (entry && (entry.id || entry.url)) showCaption(entry);
+        }, 350);
+    }
+
+    function installCaptionObserver() {
+        if (window.__captionSrcObserver__) return;
+        const observer = new MutationObserver(function (mutations) {
+            for (let i = 0; i < mutations.length; i++) {
+                onMainImageSrcMaybeChanged(mutations[i].target);
+            }
+        });
+        observer.observe(document.body, { subtree: true, attributes: true, attributeFilter: ['src'] });
+        window.__captionSrcObserver__ = observer;
     }
 
     function initPhotoNavForTheme(themeId) {
@@ -699,7 +988,7 @@
         injectStyles();
 
         const activeTheme = detectCurrentStyle();
-        const currentItem = getStyleItem(activeTheme);
+        const currentItem = getStyleItem(activeTheme) || getStyleItem('style2') || MENU_THEMES[0];
 
         const wrap = document.createElement('div');
         wrap.id = 'unified-style-menu';
@@ -709,15 +998,15 @@
         wrap.innerHTML = `
             <div class="usm-hotspot" aria-hidden="true"></div>
             <button type="button" class="usm-toggle" aria-expanded="false">
-                <span class="usm-toggle-badge">${formatDisplayOrder(currentItem.displayOrder)}</span>
-                <span class="usm-toggle-text">${currentItem.title}</span>
+                <span class="usm-toggle-badge">${formatDisplayOrder(currentItem.display_order)}</span>
+                <span class="usm-toggle-text">${currentItem.name}</span>
             </button>
             <div class="usm-panel" hidden>
                 <div class="usm-panel-top">
                     <div class="usm-hero">
                         <div class="usm-hero-kicker">Style Menu</div>
-                        <div class="usm-hero-title">共 ${STYLE_ITEMS.length} 套样式，菜单已按新的连续顺序重排</div>
-                        <div class="usm-hero-meta">当前展示使用连续序号 1-${STYLE_ITEMS.length}。为了兼容现有链接和代码，内部主题编号仍保留原来的 style id。</div>
+                        <div class="usm-hero-title">共 ${MENU_THEMES.length} 套样式，按展示顺序排列</div>
+                        <div class="usm-hero-meta">序号为展示排序；为兼容现有链接和已保存偏好，内部主题编号保留原 style id。</div>
                     </div>
                     <div class="usm-top-actions">
                         <a class="usm-home-link" href="/">返回首页</a>
@@ -767,7 +1056,122 @@
             }, delay || 420);
         }
 
-        GROUPS.forEach(function (group) {
+        const favoritesContainer = document.createElement('div');
+        favoritesContainer.className = 'usm-favorites-container';
+        panel.appendChild(favoritesContainer);
+
+        function createThemeCard(item, activeTheme) {
+            const isFav = FAVORITE_THEMES.indexOf(item.id) >= 0;
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.className = 'usm-item' + (item.id === activeTheme ? ' active' : '');
+            button.dataset.theme = item.id;
+            button.innerHTML = `
+                <div class="usm-item-actions">
+                    ${item.id === activeTheme ? '<span class="usm-item-state">当前</span>' : ''}
+                    <button type="button" class="usm-fav-btn${isFav ? ' is-favorite' : ''}"
+                        data-theme-fav="${item.id}"
+                        aria-label="${isFav ? '取消收藏' : '收藏此样式'}"
+                        title="${isFav ? '取消收藏' : '收藏此样式'}">
+                        <svg viewBox="0 0 24 24" aria-hidden="true">
+                            <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon>
+                        </svg>
+                    </button>
+                </div>
+                <span class="usm-item-index">${formatDisplayOrder(item.display_order)}</span>
+                <strong>${item.name}</strong>
+                <small>${item.desc || ''}</small>
+                <span class="usm-item-code">${item.id}</span>
+            `;
+
+            const favBtn = button.querySelector('.usm-fav-btn');
+            if (favBtn) {
+                favBtn.addEventListener('click', function (e) {
+                    e.stopPropagation();
+                    e.preventDefault();
+                    toggleFavorite(item.id);
+                });
+            }
+
+            button.addEventListener('click', function () {
+                const target = '/?theme=' + encodeURIComponent(item.id);
+                if (window.location.pathname + window.location.search === target) {
+                    panel.hidden = true;
+                    toggle.setAttribute('aria-expanded', 'false');
+                    wrap.classList.remove('usm-open');
+                    scheduleHide(220);
+                    return;
+                }
+                window.location.href = target;
+            });
+
+            return button;
+        }
+
+        function renderFavoritesSection() {
+            favoritesContainer.innerHTML = '';
+            const favItems = FAVORITE_THEMES
+                .map(function (id) { return getStyleItem(id); })
+                .filter(Boolean)
+                .sort(function (a, b) { return (a.display_order || 0) - (b.display_order || 0); });
+
+            if (!favItems.length) {
+                favoritesContainer.style.display = 'none';
+                return;
+            }
+            favoritesContainer.style.display = '';
+
+            const section = document.createElement('section');
+            section.className = 'usm-group usm-favorites-group';
+            section.innerHTML = `
+                <div class="usm-group-head">
+                    <div class="usm-fav-head-row">
+                        <h3>⭐ 我的收藏</h3>
+                        <span class="usm-fav-badge">${favItems.length}</span>
+                    </div>
+                    <p>已收藏的常用样式，置顶快捷切换</p>
+                </div>
+                <div class="usm-grid"></div>
+            `;
+            const grid = section.querySelector('.usm-grid');
+            favItems.forEach(function (item) {
+                grid.appendChild(createThemeCard(item, activeTheme));
+            });
+            favoritesContainer.appendChild(section);
+        }
+
+        function updateAllFavButtons() {
+            panel.querySelectorAll('.usm-fav-btn[data-theme-fav]').forEach(function (btn) {
+                const themeId = btn.getAttribute('data-theme-fav');
+                const isFav = FAVORITE_THEMES.indexOf(themeId) >= 0;
+                btn.classList.toggle('is-favorite', isFav);
+                btn.setAttribute('aria-label', isFav ? '取消收藏' : '收藏此样式');
+                btn.title = isFav ? '取消收藏' : '收藏此样式';
+            });
+        }
+
+        window.__refreshFavoritesUI = function () {
+            updateAllFavButtons();
+            renderFavoritesSection();
+        };
+
+        function toggleFavorite(themeId) {
+            const previousList = FAVORITE_THEMES.slice();
+            const idx = FAVORITE_THEMES.indexOf(themeId);
+            if (idx >= 0) {
+                FAVORITE_THEMES.splice(idx, 1);
+            } else {
+                FAVORITE_THEMES.push(themeId);
+            }
+            saveLocalFavorites(FAVORITE_THEMES);
+            window.__refreshFavoritesUI();
+            syncFavoritesToServer(FAVORITE_THEMES, previousList);
+        }
+
+
+        renderFavoritesSection();
+
+        MENU_GROUPS.forEach(function (group) {
             const section = document.createElement('section');
             section.className = 'usm-group';
             section.innerHTML = `
@@ -779,34 +1183,15 @@
             `;
 
             const grid = section.querySelector('.usm-grid');
-            STYLE_ITEMS.filter(function (item) {
+            MENU_THEMES.filter(function (item) {
                 return item.group === group.id;
             }).forEach(function (item) {
-                const button = document.createElement('button');
-                button.type = 'button';
-                button.className = 'usm-item' + (item.id === activeTheme ? ' active' : '');
-                button.dataset.theme = item.id;
-                button.innerHTML = `
-                    <span class="usm-item-index">${formatDisplayOrder(item.displayOrder)}</span>
-                    <strong>${item.title}</strong>
-                    <small>${item.desc}</small>
-                    <span class="usm-item-code">${item.id}</span>
-                    ${item.id === activeTheme ? '<span class="usm-item-state">当前</span>' : ''}
-                `;
-                button.addEventListener('click', function () {
-                    const target = '/?theme=' + encodeURIComponent(item.id);
-                    if (window.location.pathname + window.location.search === target) {
-                        panel.hidden = true;
-                        toggle.setAttribute('aria-expanded', 'false');
-                        return;
-                    }
-                    window.location.href = target;
-                });
-                grid.appendChild(button);
+                grid.appendChild(createThemeCard(item, activeTheme));
             });
 
             panel.appendChild(section);
         });
+
 
         toggle.addEventListener('click', function (event) {
             event.stopPropagation();
@@ -853,6 +1238,7 @@
         }
 
         initPhotoNavForTheme(activeTheme);
+        installCaptionObserver();
     }
 
     function manageEditorModalZIndex() {
@@ -866,10 +1252,22 @@
         new MutationObserver(sync).observe(modal, { attributes: true, attributeFilter: ['hidden'] });
     }
 
+    function renderMenuWithRetry(attempt) {
+        loadCatalog().then(function () {
+            renderMenu();
+        }).catch(function (error) {
+            if (attempt < 1) {
+                setTimeout(function () { renderMenuWithRetry(attempt + 1); }, 800);
+                return;
+            }
+            console.error('[unified-style-menu] 主题目录加载失败：', error);
+        });
+    }
+
     if (document.readyState === 'loading') {
-        document.addEventListener('DOMContentLoaded', renderMenu, { once: true });
+        document.addEventListener('DOMContentLoaded', function () { renderMenuWithRetry(0); }, { once: true });
     } else {
-        renderMenu();
+        renderMenuWithRetry(0);
     }
     manageEditorModalZIndex();
 })();

@@ -1,0 +1,264 @@
+/* ============================================================
+           style20 · 家庭录像带 VHS Camcorder
+           设计哲学：把每张家庭照片放回 90 年代摄像机的取景器——
+           REC 红点、走带时间码、真实拍摄日期戳、换带时的磁带抖动。
+           OSD 只占左上 / 顶中 / 左下 / 底中，右上右下留给统一菜单与翻页导航。
+           ============================================================ */
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        :root {
+            --osd-white: rgba(255, 255, 255, 0.94);
+            --osd-amber: #ffcf5c;
+            --rec-red: #ff3b30;
+            --osd-shadow: 0 0 4px rgba(0, 0, 0, 0.65), 0 1px 2px rgba(0, 0, 0, 0.8);
+        }
+
+        body {
+            background: #000;
+            overflow: hidden;
+            font-family: 'Noto Sans SC', sans-serif;
+            padding-top: env(safe-area-inset-top);
+            padding-bottom: env(safe-area-inset-bottom);
+            padding-left: env(safe-area-inset-left);
+            padding-right: env(safe-area-inset-right);
+            color: var(--osd-white);
+        }
+
+        /* ---------- 取景器：全出血照片 ---------- */
+        .viewfinder {
+            position: fixed;
+            inset: 0;
+            background: #000;
+        }
+
+        .viewfinder img {
+            position: absolute;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            opacity: 0;
+            transition: opacity 0.6s ease;
+        }
+
+        .viewfinder img.loaded {
+            opacity: 1;
+        }
+
+        /* 换带抖动：一次 260ms 的磁带拉扯感 */
+        .viewfinder.jitter img {
+            animation: vhsJitter 0.26s steps(3) 1;
+        }
+
+        @keyframes vhsJitter {
+            0% { transform: translateX(0); filter: brightness(1.6) saturate(0.3); }
+            33% { transform: translateX(-6px) skewX(0.6deg); filter: brightness(0.8); }
+            66% { transform: translateX(5px); filter: brightness(1.3) saturate(0.5); }
+            100% { transform: translateX(0); filter: brightness(1); }
+        }
+
+        /* ---------- CRT 质感层：扫描线 + 暗角 ---------- */
+        .scanlines {
+            position: fixed;
+            inset: 0;
+            z-index: 2;
+            pointer-events: none;
+            background: repeating-linear-gradient(0deg,
+                rgba(255, 255, 255, 0.028) 0 1px,
+                transparent 1px 3px);
+        }
+
+        .vignette {
+            position: fixed;
+            inset: 0;
+            z-index: 3;
+            pointer-events: none;
+            background: radial-gradient(ellipse at center,
+                transparent 52%,
+                rgba(0, 0, 0, 0.28) 78%,
+                rgba(0, 0, 0, 0.55) 100%);
+        }
+
+        /* 磁带噪点带：换带时闪现 */
+        .tracking {
+            position: fixed;
+            left: 0;
+            right: 0;
+            height: 26px;
+            z-index: 4;
+            pointer-events: none;
+            opacity: 0;
+            background: repeating-linear-gradient(0deg,
+                rgba(255, 255, 255, 0.16) 0 2px,
+                rgba(0, 0, 0, 0.3) 2px 4px,
+                transparent 4px 7px);
+        }
+
+        .tracking.t1 { top: 18%; }
+        .tracking.t2 { top: 64%; height: 14px; }
+
+        /* ---------- OSD 层 ---------- */
+        .osd {
+            position: fixed;
+            z-index: 10;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            font-family: 'VT323', 'Space Mono', monospace;
+            font-size: 24px;
+            line-height: 1;
+            letter-spacing: 0.06em;
+            color: var(--osd-white);
+            text-shadow: var(--osd-shadow);
+            pointer-events: none;
+        }
+
+        .osd-tl { top: calc(20px + var(--safe-top, 0px)); left: 24px; }
+        .osd-tc { top: calc(22px + var(--safe-top, 0px)); left: 50%; transform: translateX(-50%); font-size: 20px; }
+        .osd-bl { bottom: calc(20px + var(--safe-bottom, 0px)); left: 24px; }
+        .osd-bc {
+            bottom: calc(20px + var(--safe-bottom, 0px));
+            left: 50%;
+            transform: translateX(-50%);
+            flex-direction: column;
+            gap: 6px;
+            text-align: center;
+            max-width: min(72vw, 560px);
+        }
+
+        .rec-dot {
+            width: 13px;
+            height: 13px;
+            border-radius: 50%;
+            background: var(--rec-red);
+            box-shadow: 0 0 8px rgba(255, 59, 48, 0.7);
+            animation: recBlink 1.2s steps(1) infinite;
+        }
+
+        @keyframes recBlink {
+            0%, 55% { opacity: 1; }
+            56%, 100% { opacity: 0.12; }
+        }
+
+        /* 日期戳：琥珀色，经典摄像机日期印 */
+        .tape-date {
+            color: var(--osd-amber);
+            font-size: 26px;
+        }
+
+        .memo-line {
+            font-family: 'Noto Sans SC', sans-serif;
+            font-size: 13px;
+            letter-spacing: 0.08em;
+            opacity: 0.85;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+            max-width: 100%;
+            transition: opacity 0.4s ease;
+        }
+
+        .memo-line:empty {
+            display: none;
+        }
+
+        /* ==========================================================================
+           Style 20 家庭录像带VHS AI 短句排版：CRT荧光等宽OSD
+           ========================================================================== */
+        .vhs-osd-caption {
+            color: #39ff14;
+            font-family: 'VT323', 'Space Mono', 'Courier New', monospace;
+            font-size: clamp(15px, 1.25vw, 21px);
+            line-height: 1.25;
+            letter-spacing: 0.12em;
+            text-shadow: 0 0 8px rgba(57, 255, 20, 0.75), 0 2px 4px rgba(0, 0, 0, 0.85);
+            max-width: 100%;
+            word-break: break-word;
+            opacity: 0.95;
+            animation: vhsCaptionBlink 0.6s ease-out forwards;
+        }
+
+        .vhs-osd-caption:empty,
+        .vhs-osd-caption[hidden] {
+            display: none !important;
+        }
+
+        @keyframes vhsCaptionBlink {
+            0% { opacity: 0; filter: blur(2px); }
+            50% { opacity: 0.6; filter: blur(0); }
+            70% { opacity: 0.2; }
+            100% { opacity: 0.95; filter: blur(0); }
+        }
+
+        /* 电量计（纯 CSS，non-svg 备用方案已弃用） */
+        .battery {
+            display: inline-flex;
+            align-items: center;
+            gap: 2px;
+            padding: 2px;
+            border: 1.5px solid var(--osd-white);
+            border-radius: 2px;
+            position: relative;
+        }
+
+        .battery::after {
+            content: "";
+            position: absolute;
+            right: -4px;
+            top: 50%;
+            transform: translateY(-50%);
+            width: 2.5px;
+            height: 7px;
+            background: var(--osd-white);
+        }
+
+        .battery i {
+            width: 5px;
+            height: 10px;
+            background: var(--osd-white);
+            opacity: 0.92;
+        }
+
+        .battery i.dead {
+            opacity: 0.22;
+        }
+
+        /* ---------- 响应式 ---------- */
+        @media (max-width: 640px) {
+            .osd { font-size: 19px; }
+            .osd-tc { display: none; }
+            .tape-date { font-size: 20px; }
+            .osd-tl { left: 16px; }
+            .osd-bl { left: 16px; }
+            /* 375px 下右下角是 usm 翻页导航，底中字幕抬高避让 */
+            .osd-bc { max-width: 86vw; bottom: calc(84px + var(--safe-bottom, 0px)); }
+        }
+
+        /* ---------- 无障碍基线：键盘焦点 + 动效减弱 ---------- */
+        :focus-visible {
+            outline: 2px solid #007AFF;
+            outline-offset: 2px;
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+
+            *,
+            *::before,
+            *::after {
+                animation-duration: 0.01ms !important;
+                animation-iteration-count: 1 !important;
+                transition-duration: 0.01ms !important;
+                scroll-behavior: auto !important;
+            }
+
+            /* REC 红点在减弱动效下保持常亮 */
+            .rec-dot {
+                animation: none;
+                opacity: 1;
+            }
+        }

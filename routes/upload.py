@@ -12,7 +12,7 @@ from flask import Blueprint, current_app, jsonify, request
 
 from services.image import ImageProcessor, ImageValidator
 from services.metadata import PhotoMetadataService
-from services.photo_index import PhotoIndexService
+from services.photo_service import PhotoService
 from services.recommendation import set_force_show
 
 logger = logging.getLogger(__name__)
@@ -89,7 +89,7 @@ def upload_file():
             except Exception as e:
                 logger.warning(f"Metadata extraction failed for {filename}: {e}")
 
-            PhotoIndexService.add_photo(filename, date_str, month, '', 1.0)
+            PhotoService.add_imported_photo(filename, date_str, month, '', 1.0)
 
             if is_force:
                 # 设置强制展示 10 分钟
