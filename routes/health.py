@@ -27,9 +27,10 @@ def health_check():
     - 存储空间（目录存在 + 磁盘剩余）
     - 照片索引（内存中照片数量）
     """
+    from services.theme_catalog import app_version
     health = {
         'status': 'healthy',
-        'version': '3.0.1',
+        'version': app_version(),
         'timestamp': datetime.now().isoformat(),
         'checks': {}
     }
@@ -77,6 +78,20 @@ def health_check():
     except Exception as e:
         health['checks']['photo_index'] = f'error: {str(e)}'
         logger.error(f'Health check index error: {e}')
+
+    # ── 4. React 前端构建产物 ───────────────────────────────────
+    # 展示页只由 React 引擎渲染，产物缺失会让首页 503。部署后必须确认此项 ok。
+    try:
+        from services.theme_catalog import frame_asset_urls
+        if frame_asset_urls():
+            health['checks']['frontend_assets'] = 'ok'
+        else:
+            health['status'] = 'unhealthy'
+            health['checks']['frontend_assets'] = 'error: React build missing (static/frame)'
+    except Exception as e:
+        health['status'] = 'unhealthy'
+        health['checks']['frontend_assets'] = f'error: {str(e)}'
+        logger.error(f'Health check frontend assets error: {e}')
 
     status_code = 503 if health['status'] == 'unhealthy' else 200
     return jsonify(health), status_code

@@ -83,6 +83,7 @@ def index():
         scripts=scripts,
         body_attrs=body_attrs,
         forced_home_style=forced_home_style or '',
+        slide_duration_ms=config.slide_duration_ms,
     ))
     resp.headers['Cache-Control'] = 'no-store'
     resp.headers['X-Frame-Engine'] = 'react'

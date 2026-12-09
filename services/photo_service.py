@@ -10,10 +10,20 @@ PhotoMetadataService（JSON 元数据兼容），对上层提供统一的照片 
 - 管理端列表仍可用 get_photo_index()；播放推荐按频道查询，不读全表
 - 旧接口保持兼容，底层切换到新服务
 """
+import hashlib
 import logging
+import os
 import re
+import tempfile
+import threading
+from contextlib import contextmanager
 from datetime import datetime
 from typing import Any, Dict, List, Optional
+
+try:
+    import fcntl
+except ImportError:  # Windows 无 fcntl，跨进程锁降级为仅进程内锁
+    fcntl = None
 
 from config import config
 from services.database import PhotoDAO, get_db_connection
@@ -29,6 +39,49 @@ from services.photo_source import (
 logger = logging.getLogger(__name__)
 
 _TAG_SPLIT = re.compile(r"[\s,，;；|、/]+")
+
+
+class RescanBusyError(Exception):
+    """已有另一次全量扫描正在进行（进程内或跨进程）。"""
+
+
+_rescan_lock = threading.Lock()
+
+
+def _rescan_lock_path() -> str:
+    """按部署实例（上传目录 + 数据库路径）生成稳定的跨进程锁文件路径。"""
+    identity = f"{os.path.abspath(config.UPLOAD_FOLDER)}::{os.path.abspath(config.DATABASE_FILE)}"
+    digest = hashlib.sha256(identity.encode('utf-8')).hexdigest()[:12]
+    return os.path.join(tempfile.gettempdir(), f"photo-rescan-{digest}.lock")
+
+
+@contextmanager
+def _rescan_guard(blocking: bool = True):
+    """全量扫描互斥：进程内 threading.Lock + 跨进程 flock。
+
+    blocking=True（启动扫描）等待获取锁，始终执行；
+    blocking=False（API 触发）拿不到锁立即抛 RescanBusyError，由路由转 409。
+    """
+    acquired = _rescan_lock.acquire(blocking=blocking)
+    if not acquired:
+        raise RescanBusyError("已有另一次扫描正在进行")
+    fd = None
+    try:
+        if fcntl is not None:
+            fd = os.open(_rescan_lock_path(), os.O_CREAT | os.O_RDWR, 0o644)
+            flags = fcntl.LOCK_EX if blocking else (fcntl.LOCK_EX | fcntl.LOCK_NB)
+            try:
+                fcntl.flock(fd, flags)
+            except BlockingIOError:
+                raise RescanBusyError("已有另一次扫描正在进行")
+        yield
+    finally:
+        if fd is not None:
+            try:
+                fcntl.flock(fd, fcntl.LOCK_UN)
+            finally:
+                os.close(fd)
+        _rescan_lock.release()
 
 
 def _tag_models(raw: str) -> List[Dict[str, str]]:
@@ -133,7 +186,8 @@ class PhotoService:
     # ──────────────────────────────────────────
 
     @staticmethod
-    def rescan(tag_weights: Optional[Dict[str, float]] = None) -> Dict[str, int]:
+    def rescan(tag_weights: Optional[Dict[str, float]] = None,
+               blocking: bool = True) -> Dict[str, int]:
         """
         重新扫描所有照片源，构建索引并同步到数据库。
 
@@ -141,10 +195,18 @@ class PhotoService:
 
         Args:
             tag_weights: 标签权重配置
+            blocking: True（启动扫描）等待互斥锁始终执行；False（API 触发）
+                拿不到锁立即抛 RescanBusyError，避免并发全量扫描放大锁竞争。
 
         Returns:
             统计信息 {'total': N, 'inserted': N, 'missing_marked': N}
         """
+        with _rescan_guard(blocking=blocking):
+            return PhotoService._rescan_locked(tag_weights)
+
+    @staticmethod
+    def _rescan_locked(tag_weights: Optional[Dict[str, float]] = None) -> Dict[str, int]:
+        """rescan 的实际实现，调用方须已持有 _rescan_guard。"""
         if tag_weights is None:
             tag_weights = config.TAG_WEIGHTS
 

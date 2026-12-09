@@ -29,25 +29,25 @@ def test_html_404_has_visible_error_banner():
 
 
 def test_main_template_has_explicit_slideshow_state_container():
-    """加载、空相册与请求失败必须共享一个可替换的状态容器。"""
-    home_html = (ROOT / "frontend" / "src" / "markup" / "home.html").read_text()
+    """加载、空相册与请求失败必须共享一个可替换的状态容器（React 主屏）。"""
+    home_view = (ROOT / "frontend" / "src" / "views" / "HomeView.tsx").read_text()
     home_css = (ROOT / "frontend" / "src" / "markup" / "home.css").read_text()
 
-    assert 'id="slideshow-status"' in home_html
+    assert 'id="slideshow-status"' in home_view
+    assert 'id="slideshow-retry"' in home_view
     assert "#slideshow-retry[hidden]" in home_css
 
 
 def test_slideshow_and_chat_share_safe_keyboard_rules():
-    """输入区不会触发轮播，所有轮播入口必须经过同一导航锁。"""
-    source = (ROOT / "static" / "script.js").read_text()
+    """输入区不会触发轮播：键盘切图统一经 FrameApp 的 interactive 守卫。"""
+    source = (ROOT / "frontend" / "src" / "FrameApp.tsx").read_text()
 
-    assert "function navigate(direction)" in source
-    assert "function isEditableTarget(target)" in source
-    assert "if (isEditableTarget(e.target)) return;" in source
-    assert "input.addEventListener('keydown'" in source
-    assert "e.stopPropagation();" in source
-    assert "navigate('prev');" in source
-    assert "navigate('next');" in source
+    assert "const interactive = (node: EventTarget | null)" in source
+    assert "node.isContentEditable" in source
+    assert "['INPUT', 'TEXTAREA', 'SELECT'].includes(node.tagName)" in source
+    assert "if (event.key === 'Enter' && interactive(event.target)) return" in source
+    assert "window.nextImage()" in source
+    assert "window.prevImage()" in source
 
 
 def test_critical_theme_breakpoints_prevent_clipping_and_overlap():
@@ -83,19 +83,19 @@ def test_remaining_theme_fixes_keep_content_visible_on_real_devices():
 def test_admin_interactions_and_toasts_stay_usable_on_small_screens():
     """管理壳提供挂载根节点与 CSRF meta，长提示也不会溢出视口。"""
     admin_shell = (ROOT / "static" / "frame" / "admin.html").read_text()
-    style_source = (ROOT / "static" / "style.css").read_text()
+    style_source = (ROOT / "frontend" / "src" / "admin" / "admin.css").read_text()
 
     assert 'id="admin-root"' in admin_shell
     assert 'name="csrf-token"' in admin_shell
-    assert "max-width: min(92vw, 420px);" in style_source
+    assert "width: min(92vw, 420px);" in style_source
     assert "overflow-wrap: anywhere;" in style_source
 
 
 def test_main_controls_and_chat_expose_feedback_for_keyboard_users():
     """图标控制有焦点可见性，留言发送与读取失败有明确反馈。"""
     home_css = (ROOT / "frontend" / "src" / "markup" / "home.css").read_text()
-    script_source = (ROOT / "static" / "script.js").read_text()
+    script_source = (ROOT / "frontend" / "src" / "theme" / "useHomeModel.ts").read_text()
 
     assert "#controls button:focus-visible" in home_css
-    assert "sendBtn.disabled = true;" in script_source
-    assert "showToast('留言加载失败'" in script_source
+    assert "setSending(true)" in script_source
+    assert "showToast('留言加载失败')" in script_source

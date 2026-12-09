@@ -341,10 +341,14 @@ def rescan_sources():
     - 不主动删除数据库记录
 
     Returns:
-        JSON: {total: N, inserted: N, missing_marked: N}
+        JSON: {total: N, inserted: N, missing_marked: N}；已有扫描进行时返回 409
     """
     from config import config as app_config
-    stats = PhotoService.rescan(tag_weights=app_config.TAG_WEIGHTS)
+    from services.photo_service import RescanBusyError
+    try:
+        stats = PhotoService.rescan(tag_weights=app_config.TAG_WEIGHTS, blocking=False)
+    except RescanBusyError:
+        return jsonify({'error': '已有另一次扫描正在进行，请稍后再试'}), 409
     return jsonify(stats)
 
 

@@ -5,6 +5,7 @@ import {
   fetchJson,
   pad,
   photoUrl,
+  slideDurationMs,
   type PhotoRecord,
 } from '../runtime/shared'
 import { fetchPhotoCaptions, pickNextCaption } from './caption'
@@ -188,7 +189,7 @@ export function useRecommendModel(themeId: string): RecommendModel {
     if (themeId === 'style7' || themeId === 'style8') void loadQuote()
     if (themeId === 'style7') void loadMessage()
     // 自动轮播与手动/遥控同路径，照片入历史栈，上一张可回退
-    const photoTimer = window.setInterval(() => nextImage(), 5 * 60 * 1000)
+    const photoTimer = window.setInterval(() => nextImage(), slideDurationMs())
     const weatherTimer = window.setInterval(() => { void loadWeather() }, 30 * 60 * 1000)
     const greetingTimer = themeId === 'style7' ? window.setInterval(() => setNow(new Date()), 60 * 1000) : 0
     const messageTimer = themeId === 'style7' ? window.setInterval(() => { void loadMessage() }, 60 * 1000) : 0

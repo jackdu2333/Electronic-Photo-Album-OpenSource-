@@ -26,6 +26,24 @@ def get_photo_index():
     """旧列表接口的读取入口，只从 SQLite 取。"""
     return PhotoService.get_photo_index()
 
+
+def _legacy_list_response(photos):
+    """v2 全表列表接口的统一收口。
+
+    保留数组响应形状以兼容管理页；默认最多返回 500 条（可用 ?limit= 调整，
+    上限 5000），并打 Deprecation 头提示迁移到 /api/photos、/api/gallery。
+    """
+    limit = request.args.get('limit', 500, type=int)
+    if limit is None or limit <= 0:
+        limit = 500
+    limit = min(limit, 5000)
+    resp = jsonify(photos[:limit])
+    resp.headers['Cache-Control'] = 'no-store'
+    resp.headers['Deprecation'] = 'true'
+    resp.headers['Link'] = '</api/photos>; rel="successor-version"'
+    return resp
+
+
 DAILY_QUOTE_CACHE = {
     'date': None,
     'payload': None
@@ -184,9 +202,7 @@ def get_all_photos():
     dated.sort(key=lambda x: x['date'], reverse=True)
     undated.sort(key=lambda x: x['url'], reverse=True)
 
-    resp = jsonify(undated + dated)
-    resp.headers['Cache-Control'] = 'no-store'
-    return resp
+    return _legacy_list_response(undated + dated)
 
 
 @api_bp.route('/update_photo', methods=['POST'])
@@ -257,9 +273,7 @@ def get_images():
         key=lambda x: (x['date'] or '0000-00-00', x['url']),
         reverse=True
     )
-    resp = jsonify(sorted_index)
-    resp.headers['Cache-Control'] = 'no-store'
-    return resp
+    return _legacy_list_response(sorted_index)
 
 
 @api_bp.route('/images/<path:filename>', methods=['DELETE'])

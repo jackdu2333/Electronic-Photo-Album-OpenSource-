@@ -57,6 +57,15 @@ export function pad(value: number): string {
   return String(value).padStart(2, '0')
 }
 
+// 幻灯片展示时长（毫秒）。由后端 SLIDE_DURATION_SECONDS 经 frame-root 的
+// data-slide-duration-ms 下发；缺失或非法时回退 300 秒。主屏与推荐单图共用。
+// 序列主题（style17-21）是 8 秒电影节奏，独立设计，不读此值。
+export function slideDurationMs(): number {
+  const raw = document.getElementById('frame-root')?.dataset.slideDurationMs
+  const value = Number(raw)
+  return Number.isFinite(value) && value >= 10000 ? value : 300000
+}
+
 export function clip(value: unknown, max: number): string {
   const text = String(value || '').trim()
   if (!text) return ''

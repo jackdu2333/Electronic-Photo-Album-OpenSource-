@@ -300,7 +300,12 @@ class EnhancedAuth(BasicAuth):
         # 1. Session 已认证
         if session.get('_auth_ok'):
             login_time = session.get('_login_time', 0)
-            if time.time() - login_time < 86400:  # 24 小时
+            # 记住我（permanent）按 PERMANENT_SESSION_LIFETIME（30 天）；否则 24 小时。
+            if session.permanent:
+                max_age = current_app.config['PERMANENT_SESSION_LIFETIME'].total_seconds()
+            else:
+                max_age = 86400
+            if time.time() - login_time < max_age:
                 return True
             else:
                 session.pop('_auth_ok', None)

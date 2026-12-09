@@ -296,15 +296,10 @@ DESKTOP_PHOTO_FOLDERS=/Users/user/Pictures/Family,/Volumes/NAS/Photos
 
 ## 索引自修复与后台任务配置
 
-### ENABLE_BACKGROUND_INDEX_REBUILD
-- **类型**: 布尔值
-- **默认**: `true`
-- **说明**: 是否在后台定期比对磁盘文件与数据库索引，自动清理失效条目与注册新增照片。
-
-### INDEX_REBUILD_INTERVAL_SECONDS
-- **类型**: 整数
-- **默认**: `1800`（30 分钟）
-- **说明**: 后台自动巡检与索引重建周期（单位：秒）。
+> **已废弃（v3.2.0 移除）**：`ENABLE_BACKGROUND_INDEX_REBUILD` 与 `INDEX_REBUILD_INTERVAL_SECONDS`
+> 对应的后台重建器在 v3 增量入库后不再启用，配置项已从代码移除。照片新增经上传增量入库，
+> 全量重扫由 `POST /api/photo-sources/rescan` 或启动扫描（`PHOTO_SCAN_ON_STARTUP`）触发。
+> 旧 `.env` 中残留的这两行可安全删除。
 
 ---
 
@@ -396,10 +391,11 @@ UPLOAD_FOLDER=static/photos
 DESKTOP_PHOTO_FOLDERS=
 
 # ====================
-# 索引与自修复配置
+# 启动扫描配置
 # ====================
-ENABLE_BACKGROUND_INDEX_REBUILD=true
-INDEX_REBUILD_INTERVAL_SECONDS=1800
+# 单进程（开发/桌面）保持 true；多 worker 部署设 false，
+# 改由部署入口先执行一次 python tools/initial_scan.py
+PHOTO_SCAN_ON_STARTUP=true
 
 # ====================
 # 日志配置

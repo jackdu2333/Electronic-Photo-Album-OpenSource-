@@ -623,36 +623,6 @@
                 box-shadow: 0 0 14px rgba(255, 214, 146, 0.45);
             }
 
-            #unified-photo-nav {
-                position: fixed;
-                right: 16px;
-                bottom: 16px;
-                z-index: var(--z-controls, 100);
-                display: flex;
-                gap: 10px;
-            }
-
-            #unified-photo-nav button {
-                width: 46px;
-                height: 46px;
-                border-radius: 999px;
-                border: 1px solid rgba(255, 255, 255, 0.24);
-                background: rgba(10, 12, 20, 0.55);
-                color: #fff;
-                font-size: 22px;
-                cursor: pointer;
-                backdrop-filter: blur(10px);
-            }
-
-            #unified-photo-nav button:hover:not(:disabled) {
-                background: rgba(255, 255, 255, 0.24);
-            }
-
-            #unified-photo-nav button:disabled {
-                opacity: 0.45;
-                cursor: not-allowed;
-            }
-
             @media (max-width: 900px) {
                 #unified-style-menu.usm-has-mobile-admin {
                     left: 14px;
@@ -750,21 +720,6 @@
         return date ? '拍摄于 ' + date : '拍摄日期未记录';
     }
 
-    function photoStaticUrl(filename) {
-        return '/static/photos/' + String(filename || '')
-            .split('/')
-            .map(function (part) {
-                return encodeURIComponent(part);
-            })
-            .join('/');
-    }
-
-    // v3.0: 统一 display_url 入口
-    function getPhotoDisplayUrl(photo) {
-        if (photo && photo.display_url) return photo.display_url;
-        return photoStaticUrl(photo ? photo.url : '');
-    }
-
     function applyPhotoMetaToDom(input) {
         const photo = normalizePhotoEntry(input);
         if (!photo) return null;
@@ -838,38 +793,7 @@
         return null;
     }
 
-    function applyPhotoUrlToDom(input) {
-        const photo = normalizePhotoEntry(input);
-        if (!photo || !photo.url) return;
-        const targetUrl = getPhotoDisplayUrl(photo);
-
-        const display = document.getElementById('photo-display');
-        if (display) {
-            display.style.backgroundImage = "url('" + targetUrl + "')";
-            display.classList.add('loaded');
-        }
-
-        const mainPhoto = document.getElementById('main-photo');
-        if (mainPhoto) {
-            mainPhoto.src = targetUrl;
-            mainPhoto.alt = photo.url;
-        }
-
-        const mainPhotoBg = document.getElementById('main-photo-bg');
-        if (mainPhotoBg) {
-            mainPhotoBg.src = targetUrl;
-        }
-
-        const framePhoto = document.querySelector('.photo-frame img');
-        if (framePhoto && framePhoto !== mainPhoto) {
-            framePhoto.src = targetUrl;
-            framePhoto.alt = photo.url;
-        }
-
-        applyPhotoMetaToDom(photo);
-    }
-
-    // React 引擎换图只更新内部状态绑定的 <img src>，不经过 applyPhotoUrlToDom。
+    // React 引擎换图只更新内部状态绑定的 <img src>。
     // 监听主图 src 变化，让 AI 字幕（showCaption）在 React 主题上同样生效。
     let lastCaptionSrc = null;
     let captionSrcTimer = null;
@@ -896,82 +820,6 @@
         });
         observer.observe(document.body, { subtree: true, attributes: true, attributeFilter: ['src'] });
         window.__captionSrcObserver__ = observer;
-    }
-
-    function initPhotoNavForTheme(themeId) {
-        if (!/^style(7|8|9|10|11|12)$/.test(themeId || '')) return;
-        if (document.getElementById('unified-photo-nav')) return;
-
-        const wrap = document.createElement('div');
-        wrap.id = 'unified-photo-nav';
-        wrap.innerHTML = `
-            <button type="button" id="unified-prev-btn" aria-label="上一张">&#10094;</button>
-            <button type="button" id="unified-next-btn" aria-label="下一张">&#10095;</button>
-        `;
-        document.body.appendChild(wrap);
-
-        const prevBtn = wrap.querySelector('#unified-prev-btn');
-        const nextBtn = wrap.querySelector('#unified-next-btn');
-        const history = [];
-        let index = -1;
-
-        function syncButtons() {
-            prevBtn.disabled = index <= 0;
-        }
-
-        function pushHistory(input) {
-            const photo = normalizePhotoEntry(input);
-            if (!photo || !photo.url) return;
-            if (history[index] && history[index].url === photo.url) {
-                history[index] = Object.assign({}, history[index], photo);
-                return;
-            }
-
-            if (index < history.length - 1) {
-                history.splice(index + 1);
-            }
-            history.push(photo);
-            index = history.length - 1;
-            syncButtons();
-        }
-
-        async function fetchAndApplyNext() {
-            try {
-                const response = await fetch('/api/get_photo', { credentials: 'same-origin' });
-                if (!response.ok) return;
-                const photo = await response.json();
-                if (!photo || !photo.url) return;
-                applyPhotoUrlToDom(photo);
-                pushHistory(photo);
-            } catch (_) {}
-        }
-
-        prevBtn.addEventListener('click', function () {
-            if (index <= 0) return;
-            index -= 1;
-            applyPhotoUrlToDom(history[index]);
-            syncButtons();
-        });
-
-        nextBtn.addEventListener('click', function () {
-            fetchAndApplyNext();
-        });
-
-        syncButtons();
-
-        setInterval(function () {
-            const currentPhoto = getCurrentPhotoEntryFromDom();
-            if (currentPhoto) {
-                pushHistory(currentPhoto);
-            }
-        }, 1200);
-
-        setTimeout(function () {
-            const currentPhoto = getCurrentPhotoEntryFromDom();
-            if (currentPhoto) {
-                pushHistory(currentPhoto);
-            }
-        }, 800);
     }
 
     function renderMenu() {
@@ -1237,7 +1085,6 @@
             });
         }
 
-        initPhotoNavForTheme(activeTheme);
         installCaptionObserver();
     }
 

@@ -1,11 +1,5 @@
 import fonts from './markup/fonts.json'
 
-const htmlFiles = import.meta.glob('./markup/*.html', {
-  query: '?raw',
-  import: 'default',
-  eager: true,
-}) as Record<string, string>
-
 const cssFiles = import.meta.glob('./markup/*.css', {
   query: '?raw',
   import: 'default',
@@ -17,9 +11,9 @@ function readRaw(table: Record<string, string>, fileName: string): string {
   return match ? match[1] : ''
 }
 
-export function themeMarkup(markupId: string): { html: string; css: string } {
+// React 视图自带构图，这里只下发主题 CSS（chrome.ts 注入）；旧 markup HTML 已退役。
+export function themeMarkup(markupId: string): { css: string } {
   return {
-    html: readRaw(htmlFiles, markupId + '.html'),
     css: readRaw(cssFiles, markupId + '.css'),
   }
 }

@@ -110,12 +110,6 @@ class Config:
         if self.SQLITE_SYNCHRONOUS not in {'OFF', 'NORMAL', 'FULL', 'EXTRA'}:
             self.SQLITE_SYNCHRONOUS = 'NORMAL'
 
-        # 自修复任务配置
-        self.INDEX_REBUILD_INTERVAL_SECONDS = self._get_int(
-            'INDEX_REBUILD_INTERVAL_SECONDS', 1800, min_val=60, max_val=86400
-        )
-        self.ENABLE_BACKGROUND_INDEX_REBUILD = self._get_bool('ENABLE_BACKGROUND_INDEX_REBUILD', True)
-
         # 启动时全量扫描。多 worker 部署（Gunicorn）应设 PHOTO_SCAN_ON_STARTUP=false，
         # 改为入口显式执行 tools/initial_scan.py，避免每个 worker 重复扫描与锁竞争。
         self.STARTUP_SCAN = self._get_bool('PHOTO_SCAN_ON_STARTUP', True)

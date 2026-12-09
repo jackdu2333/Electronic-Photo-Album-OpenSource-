@@ -231,21 +231,15 @@ digital-photo-frame/
 │   ├── database.py           # 数据库服务（含播放历史）
 │   ├── image.py              # 图片处理服务
 │   ├── metadata.py           # 元数据服务
-│   ├── photo_index.py        # 照片索引服务（兼容层）
 │   ├── photo_service.py      # v3 统一照片服务
 │   ├── photo_source.py       # 照片源抽象层（桌面本地/上传导入）
 │   ├── recommendation.py     # Memory Curator 推荐引擎
 │   └── theme_catalog.py      # 主题清单与前端构建资产管理
 ├── templates/
-│   ├── frame_app.html        # React 19 现代展示引擎母版
-│   ├── index.html            # 主页面（传统 Jinja2 兼容回退）
-│   ├── admin.html            # 后台管理
-│   ├── login.html            # 登录页面
-│   └── manage.html           # 相册整理与源管理页面
+│   └── frame_app.html        # React 19 展示引擎母版（唯一服务端模板）
 ├── static/
 │   ├── frame/                # React 前端构建产物 (manifest.json, js, css)
-│   ├── script.js             # 传统页面脚本
-│   ├── style.css             # 样式表
+│   ├── unified-style-menu.js # 主题菜单与收藏（React 页加载）
 │   └── photos/               # 照片存储目录
 ├── data/                     # 数据持久化目录（Docker 卷挂载）
 └── docs/                     # 项目文档目录

@@ -5,6 +5,7 @@ import {
   fetchJson,
   pad,
   photoUrl,
+  slideDurationMs,
   type ChatMessage,
   type PhotoRecord,
 } from '../runtime/shared'
@@ -203,7 +204,7 @@ export function useHomeModel(profile: FrameProfile) {
     const clock = window.setInterval(() => setNow(new Date()), 1000)
     const advance = window.setInterval(() => {
       if (!forced.current) navigateRef.current('next')
-    }, 5 * 60 * 1000)
+    }, slideDurationMs())
     const watchForce = window.setInterval(() => {
       void fetchJson<{ force_url?: string }>('/api/status').then((data) => {
         if (data.force_url) {

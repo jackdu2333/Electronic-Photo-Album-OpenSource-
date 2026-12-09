@@ -84,6 +84,15 @@ def send_message():
     if not content:
         return jsonify({'error': 'No content'}), 400
 
+    # 留言必须是字符串且不超过 500 字，防止超大写入撑爆数据库与前端渲染
+    if not isinstance(content, str):
+        return jsonify({'error': '留言内容必须是文本'}), 400
+    content = content.strip()
+    if not content:
+        return jsonify({'error': 'No content'}), 400
+    if len(content) > 500:
+        return jsonify({'error': '留言内容不能超过 500 个字符'}), 400
+
     # Identify Sender: prefer session username, fall back to Basic Auth header
     sender = session.get('_username') or \
              (request.authorization.username if request.authorization else 'Guest')

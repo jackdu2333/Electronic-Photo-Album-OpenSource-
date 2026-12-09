@@ -5,7 +5,6 @@
 from .database import PhotoDAO, get_db_connection, init_database
 from .image import ImageProcessor, ImageValidator
 from .metadata import PhotoMetadataService
-from .photo_index import PhotoIndexService, get_photo_index
 from .photo_service import PhotoService
 from .photo_source import (
     DesktopFolderPhotoSource,
@@ -20,8 +19,6 @@ __all__ = [
     'get_db_connection',
     'PhotoDAO',
     'PhotoMetadataService',
-    'PhotoIndexService',
-    'get_photo_index',
     'ImageValidator',
     'ImageProcessor',
     # v3.0

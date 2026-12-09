@@ -54,6 +54,33 @@ cd digital-photo-frame
 
 ---
 
+### 2.5 构建 React 前端（关键，缺失会导致首页 503）
+
+展示页只由 React 引擎渲染，构建产物 `static/frame/` **不进 git**（见 `.gitignore`）。
+克隆代码后必须先构建前端，否则首页返回 503 纯文本。两种方式任选其一：
+
+**方式 A：服务器本地构建（需 Node.js 22+）**
+
+```bash
+cd frontend
+npm ci
+npm run build      # 产物输出到 ../static/frame/
+cd ..
+# 校验：manifest.json 与 index 入口产物必须存在
+ls static/frame/manifest.json static/frame/assets/index-*.js
+```
+
+**方式 B：本地构建后打包上传（服务器无需 Node，推荐）**
+
+在开发机执行 `bash tools/build_deploy_package.sh`，它会先构建前端、校验产物，
+再打出含 `static/frame/` 的交付包（排除照片/数据库/密钥），按脚本末尾的
+「部署验收清单」上传解包即可。**不要再用 `git archive HEAD` 直接打包**——那样会漏掉前端产物。
+
+> 多 worker 部署（Gunicorn workers>1）须在 `.env` 设 `PHOTO_SCAN_ON_STARTUP=false`，
+> 并在启动 Gunicorn 前执行一次 `python tools/initial_scan.py`，避免每个 worker 重复全量扫描。
+
+---
+
 ### 3. 创建虚拟环境
 
 ```bash

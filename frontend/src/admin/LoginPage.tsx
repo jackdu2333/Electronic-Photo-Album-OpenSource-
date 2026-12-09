@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { csrfToken } from './api'
+import { useEffect, useState } from 'react'
+import { csrfToken, getJson } from './api'
 
 // 服务端登录失败时 redirect 回 /login?error=missing|invalid，这里据此在表单上方展示错误。
 const loginError = new URLSearchParams(window.location.search).get('error')
@@ -14,6 +14,13 @@ const loginErrorMessage =
 // 成功与失败都由服务端跳转或重渲染，这里不自行调用登录 API。
 export function LoginPage() {
   const [submitting, setSubmitting] = useState(false)
+  const [version, setVersion] = useState('')
+  useEffect(() => {
+    // 版本号取自 /health（后端单源 pyproject），避免前端硬编码漂移。
+    getJson<{ version?: string }>('/health')
+      .then((data) => setVersion(data.version || ''))
+      .catch(() => undefined)
+  }, [])
   return (
     <div className="adm-login">
       <section className="adm-login-brand">
@@ -28,7 +35,7 @@ export function LoginPage() {
           </div>
           <div>
             <div className="adm-login-name">
-              电子相册 <span className="adm-version-pill">v3.0.1</span>
+              电子相册 {version && <span className="adm-version-pill">v{version}</span>}
             </div>
             <p className="adm-login-subname">Digital Photo Frame</p>
           </div>

@@ -292,42 +292,6 @@
             background: linear-gradient(to right, transparent, rgba(140, 119, 94, 0.42), transparent);
         }
 
-        /* 翻页按钮：雅化为和风淡墨折角控件 */
-        #unified-photo-nav {
-            right: 28px !important;
-            bottom: 24px !important;
-            gap: 12px !important;
-        }
-
-        #unified-photo-nav button {
-            width: 40px !important;
-            height: 40px !important;
-            border-radius: 50% !important;
-            border: 1px solid rgba(139, 115, 85, 0.25) !important;
-            background: rgba(250, 248, 244, 0.72) !important;
-            color: #7B6854 !important;
-            font-size: 16px !important;
-            opacity: 0.35 !important;
-            transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1) !important;
-            backdrop-filter: blur(4px) !important;
-            box-shadow: 0 4px 12px rgba(92, 75, 55, 0.08) !important;
-        }
-
-        #unified-photo-nav:hover button,
-        #unified-photo-nav button:hover:not(:disabled) {
-            opacity: 0.92 !important;
-            background: rgba(253, 251, 247, 0.95) !important;
-            border-color: rgba(139, 115, 85, 0.45) !important;
-            color: #3E3226 !important;
-            transform: translateY(-2px) !important;
-            box-shadow: 0 8px 20px rgba(92, 75, 55, 0.15) !important;
-        }
-
-        #unified-photo-nav button:disabled {
-            opacity: 0.12 !important;
-            cursor: not-allowed !important;
-        }
-
         @media (max-width: 1120px) {
             .tokonoma-stage {
                 padding: 28px 32px;

@@ -7,6 +7,35 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [3.2.0] - 2026-12-09
+
+### Added
+
+- 🚀 **部署打包脚本** `tools/build_deploy_package.sh`：先构建 React 前端、校验产物，再打出含 `static/frame/` 的交付包（排除照片/数据库/密钥），根治 `git archive` 漏掉前端产物导致首页 503 的问题
+- 🩺 **健康检查新增前端产物项**：`/health` 增加 `frontend_assets` 检查，产物缺失时降级 unhealthy，部署后可凭此发现 503 隐患
+- 🎚️ **幻灯片时长可配置生效**：`SLIDE_DURATION_SECONDS` 经母版 `data-slide-duration-ms` 下发，主屏与推荐单图轮播据此取值（序列主题 8 秒电影节奏保持独立）
+
+### Changed
+
+- 🔒 **会话 Cookie 显式加固**：`SESSION_COOKIE_HTTPONLY=True`、`SESSION_COOKIE_SAMESITE=Lax`；「保持登录 30 天」按 `PERMANENT_SESSION_LIFETIME` 真正生效（此前硬编码 24 小时与 UI 承诺不符）
+- 📉 **v2 全表列表接口收口**：`/api/all_photos`、`/api/images` 默认最多返回 500 条（`?limit=` 可调，上限 5000），并打 `Deprecation` 头提示迁移到 `/api/photos`、`/api/gallery`
+- 🏷️ **版本号单源**：`/health` 与登录页版本号统一取自 `pyproject.toml`（经 `services/theme_catalog.app_version()`），消除多处硬编码漂移
+- 🤖 **AI 自动分析单一执行器**：保留应用内后台线程为唯一执行器，退役 `deploy/systemd` 的重复 timer
+
+### Fixed
+
+- 🐛 **拆除主题菜单双写导航**：移除 `unified-style-menu.js` 中绕过 React 状态直接改写主图的第二套切图按钮（style7–12），切图统一归 React，修复历史栈错乱与冷却池重复消费
+- 🛡️ **留言长度上限**：`/api/send` 校验留言为文本且不超过 500 字，防止超大写入撑爆数据库与前端渲染
+- 🔁 **rescan 并发互斥**：全量扫描加进程内锁 + 跨进程 flock，API 触发时若已有扫描进行返回 409，启动扫描始终执行
+- 📤 **上传部分成功语义**：批量上传逐张处理，单张失败不再中断整批，返回 `files` + `failed` 明细，全部失败才 400
+
+### Removed
+
+- 🧹 **废弃无效配置**：移除 `INDEX_REBUILD_INTERVAL_SECONDS`、`ENABLE_BACKGROUND_INDEX_REBUILD`（v3 增量入库后后台重建器不再启用）
+- 🗑️ **旧 Jinja2 引擎资产退役**（78 文件 / 约 2.3 万行）：删除 25 份旧主题模板（保留 React 母版 `frame_app.html`）、`static/script.js`、`style.css`、`tv-remote.js`、`weather-widget.js`、`login-preview/`；前端死代码链 `RuntimeTheme`/`runtime/start`/`recommend`/`sequence`/`curation`/`behaviors/inline`、19 份 markup HTML 快照与 `externals.json`/`body-attrs.json`；死服务 `services/photo_index.py` 与一次性迁移工具 `extract_theme_markup.py`。退役前经 `e2e_legacy_compare` 基线验收（47/48，唯一 False 为既有 phone style1 响应式检测超时），删除后复验无回归
+
+---
+
 ## [3.1.0] - 2026-09-29
 
 ### Added

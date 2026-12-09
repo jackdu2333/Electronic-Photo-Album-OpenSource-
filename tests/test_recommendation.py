@@ -27,7 +27,6 @@ class TestRecommendationAlgorithm:
         """创建带有测试照片的 Flask 应用"""
         from app import create_app
         from services.database import get_db_connection, init_database, set_db_file
-        from services.photo_index import clear_photo_index
         from services.recommendation import set_recommendation_config
 
         app = create_app()
@@ -67,8 +66,6 @@ class TestRecommendationAlgorithm:
         )
         conn.commit()
         conn.close()
-
-        clear_photo_index()
 
         # 设置推荐算法配置
         set_recommendation_config(
@@ -729,10 +726,7 @@ class TestChannelFallback:
 
     def test_fallback_updates_channel_to_random(self, setup_db):
         """频道选不出照片降级到随机漫游时，recommend_channel 应为 random"""
-        from services.photo_index import clear_photo_index
         from services.recommendation import CHANNEL_RANDOM, CHANNEL_STORY, RecommendationService
-
-        clear_photo_index()
 
         # 强制选中 story 频道，但 story 返回 None（无播放历史）
         with patch.object(RecommendationService, '_pick_channel', return_value=CHANNEL_STORY):

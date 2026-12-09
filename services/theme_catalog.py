@@ -13,6 +13,35 @@ from flask import current_app
 PUBLIC_KEYS = ("id", "name", "template", "display_order", "group", "desc")
 HOME_FORCED = {"style1", "style2", "style3", "style4", "style6"}
 
+_APP_VERSION: str | None = None
+
+
+def app_version() -> str:
+    """应用版本单源：优先已安装包的元数据，源码运行时回退解析 pyproject.toml。
+
+    /health 与登录页版本号都从这里取，避免多处硬编码漂移。结果缓存。
+    """
+    global _APP_VERSION
+    if _APP_VERSION is not None:
+        return _APP_VERSION
+    try:
+        from importlib.metadata import PackageNotFoundError, version
+        try:
+            _APP_VERSION = version("digital-photo-frame")
+            return _APP_VERSION
+        except PackageNotFoundError:
+            pass
+    except ImportError:
+        pass
+    try:
+        import tomllib
+        root = Path(__file__).resolve().parents[1]
+        with open(root / "pyproject.toml", "rb") as f:
+            _APP_VERSION = tomllib.load(f)["project"]["version"]
+    except Exception:
+        _APP_VERSION = "0.0.0"
+    return _APP_VERSION
+
 
 def load_catalog() -> dict[str, Any]:
     """读取并返回 shared/themes.json 清单。"""
