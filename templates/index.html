@@ -73,9 +73,323 @@
             transition: opacity 0.45s ease, transform 0.45s ease, background-color 0.45s ease, color 0.45s ease;
         }
 
-        /* Style-1: Default - uses base styles */
-        html[data-home-style="style-1"] {
-            /* Intentionally inherits all base/global styles */
+        /* Style-1: 黑曜石精工仪表 × 暗室光箱展画（Obsidian Monolith & Lightbox） */
+        html[data-home-style="style-1"] body {
+            color-scheme: dark;
+            background: #040507;
+        }
+
+        html[data-home-style="style-1"] .info-panel {
+            flex: 0 0 clamp(340px, 32vw, 480px);
+            width: clamp(340px, 32vw, 480px);
+            padding: clamp(36px, 5.2vh, 58px) clamp(26px, 2.8vw, 42px) clamp(30px, 4.2vh, 46px);
+            background: linear-gradient(180deg, #0d1015 0%, #090b0f 52%, #06070a 100%);
+            border-right: 1px solid rgba(255, 255, 255, 0.08);
+            box-shadow: inset -1px 0 0 rgba(255, 255, 255, 0.03);
+            justify-content: space-between;
+            box-sizing: border-box;
+        }
+
+        html[data-home-style="style-1"] .info-top {
+            gap: 0;
+        }
+
+        html[data-home-style="style-1"] .greeting {
+            display: inline-flex;
+            align-items: center;
+            gap: 9px;
+            font-size: 11px;
+            font-weight: 500;
+            letter-spacing: 0.24em;
+            color: rgba(255, 255, 255, 0.62);
+            opacity: 1;
+            margin-bottom: 14px;
+        }
+
+        html[data-home-style="style-1"] .greeting::before {
+            content: "";
+            width: 5px;
+            height: 5px;
+            border-radius: 50%;
+            background: #e6c79c;
+            box-shadow: 0 0 10px rgba(230, 199, 156, 0.8);
+            flex-shrink: 0;
+        }
+
+        html[data-home-style="style-1"] .time {
+            font-size: clamp(58px, 6.4vw, 122px);
+            font-weight: 200;
+            line-height: 0.90;
+            letter-spacing: -0.045em;
+            background: linear-gradient(180deg, #ffffff 15%, rgba(255, 255, 255, 0.78) 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            text-shadow: none;
+        }
+
+        html[data-home-style="style-1"] .date {
+            width: 100%;
+            margin-top: 20px;
+            padding: 14px 0 12px;
+            border-top: 1px solid rgba(255, 255, 255, 0.10);
+            font-size: clamp(13px, 1.15vw, 16px);
+            font-weight: 400;
+            letter-spacing: 0.08em;
+            color: rgba(255, 255, 255, 0.78);
+        }
+
+        html[data-home-style="style-1"] .weather-widget {
+            margin-top: 0;
+            padding: 12px 0 14px;
+            width: 100%;
+            box-sizing: border-box;
+            border: none;
+            border-top: 1px solid rgba(255, 255, 255, 0.07);
+            border-bottom: 1px solid rgba(255, 255, 255, 0.10);
+            border-radius: 0;
+            background: transparent;
+            box-shadow: none;
+            backdrop-filter: none;
+            -webkit-backdrop-filter: none;
+            justify-content: flex-start;
+            gap: 12px;
+        }
+
+        html[data-home-style="style-1"] .weather-icon {
+            font-size: 20px;
+            line-height: 1;
+        }
+
+        html[data-home-style="style-1"] .weather-info {
+            flex-direction: row;
+            align-items: baseline;
+            justify-content: flex-start;
+            gap: 10px;
+            flex: 0 1 auto;
+        }
+
+        html[data-home-style="style-1"] .weather-temp {
+            font-size: 22px;
+            font-weight: 400;
+            letter-spacing: -0.02em;
+            color: #f3dfc2;
+            font-variant-numeric: tabular-nums;
+        }
+
+        html[data-home-style="style-1"] .weather-desc {
+            font-size: 13.5px;
+            color: rgba(255, 255, 255, 0.64);
+        }
+
+        html[data-home-style="style-1"] .info-bottom {
+            margin-top: 22px;
+        }
+
+        html[data-home-style="style-1"] .info-bottom::before {
+            content: "FAMILY NOTES · 家庭留言";
+            display: block;
+            font-size: 10.5px;
+            font-weight: 600;
+            letter-spacing: 0.2em;
+            color: rgba(255, 255, 255, 0.38);
+            margin-bottom: 12px;
+        }
+
+        html[data-home-style="style-1"] #chat-container {
+            max-height: clamp(190px, 34vh, 340px);
+            margin-bottom: 52px;
+            padding-right: 4px;
+            mask-image: none;
+            -webkit-mask-image: none;
+        }
+
+        html[data-home-style="style-1"] #chat-messages {
+            gap: 10px;
+            padding-bottom: 4px;
+        }
+
+        html[data-home-style="style-1"] .message-row,
+        html[data-home-style="style-1"] .my-message,
+        html[data-home-style="style-1"] .their-message {
+            align-self: stretch;
+            align-items: flex-start;
+            max-width: 100%;
+            opacity: 0.78;
+            transition: opacity 0.25s ease;
+        }
+
+        html[data-home-style="style-1"] .message-row:nth-last-child(2) {
+            opacity: 0.90;
+        }
+
+        html[data-home-style="style-1"] .message-row:last-child {
+            opacity: 1;
+        }
+
+        html[data-home-style="style-1"] .sender-name,
+        html[data-home-style="style-1"] .my-sender-name {
+            display: block;
+            font-size: 11px;
+            font-weight: 500;
+            letter-spacing: 0.06em;
+            color: rgba(230, 199, 156, 0.85);
+            margin: 0 0 4px 2px;
+        }
+
+        html[data-home-style="style-1"] .message-bubble,
+        html[data-home-style="style-1"] .their-message .message-bubble,
+        html[data-home-style="style-1"] .my-message .message-bubble {
+            width: 100%;
+            box-sizing: border-box;
+            padding: 11px 14px 11px 16px;
+            border-radius: 10px;
+            background: linear-gradient(135deg, rgba(255, 255, 255, 0.055), rgba(255, 255, 255, 0.02));
+            border: 1px solid rgba(255, 255, 255, 0.07);
+            border-left: 2px solid rgba(255, 255, 255, 0.22);
+            box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+            backdrop-filter: none;
+            font-size: 13.5px;
+            line-height: 1.54;
+            color: rgba(255, 255, 255, 0.90);
+        }
+
+        html[data-home-style="style-1"] .message-row:last-child .message-bubble {
+            background: linear-gradient(135deg, rgba(230, 199, 156, 0.11), rgba(255, 255, 255, 0.03));
+            border-color: rgba(230, 199, 156, 0.22);
+            border-left: 2px solid #e6c79c;
+            color: #ffffff;
+        }
+
+        html[data-home-style="style-1"] #chat-input-area {
+            padding: 8px 0 0;
+        }
+
+        html[data-home-style="style-1"] #chat-input {
+            background: rgba(255, 255, 255, 0.07);
+            border: 1px solid rgba(255, 255, 255, 0.14);
+            font-size: 13.5px;
+            padding: 9px 14px;
+        }
+
+        html[data-home-style="style-1"] #chat-send-btn {
+            color: #e6c79c;
+        }
+
+        html[data-home-style="style-1"] .photo-panel {
+            flex: 1;
+            min-width: 0;
+            width: auto;
+            height: 100%;
+            padding: clamp(32px, 4.4vh, 48px) clamp(32px, 3.6vw, 52px) clamp(68px, 8.5vh, 88px);
+            background:
+                radial-gradient(ellipse 72% 52% at 50% 14%, rgba(255, 246, 232, 0.07), transparent 68%),
+                #040507;
+        }
+
+        html[data-home-style="style-1"] #slideshow-container {
+            width: 100%;
+            height: 100%;
+            border-radius: 0;
+            background: transparent;
+            box-shadow: none;
+            overflow: visible;
+        }
+
+        html[data-home-style="style-1"] .slide-group {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        html[data-home-style="style-1"] .slide-bg {
+            opacity: 0.30;
+            filter: blur(78px) brightness(0.36) saturate(1.18);
+            transform: scale(1.12);
+            mask-image: radial-gradient(ellipse 72% 72% at 50% 50%, black 32%, transparent 88%);
+            -webkit-mask-image: radial-gradient(ellipse 72% 72% at 50% 50%, black 32%, transparent 88%);
+        }
+
+        html[data-home-style="style-1"] .slide {
+            position: relative;
+            top: auto;
+            left: auto;
+            width: 100%;
+            height: 100%;
+            padding: 0;
+            object-fit: contain;
+            border-radius: 0;
+            box-shadow: none;
+            filter: drop-shadow(0 36px 90px rgba(0, 0, 0, 0.85)) drop-shadow(0 0 1px rgba(255, 255, 255, 0.34));
+        }
+
+        html[data-home-style="style-1"] .slide-date {
+            top: auto;
+            right: auto;
+            bottom: -48px;
+            left: 0;
+            text-align: left;
+            padding: 0;
+            border: none;
+            border-radius: 0;
+            background: transparent;
+            box-shadow: none;
+            backdrop-filter: none;
+            -webkit-backdrop-filter: none;
+            text-shadow: none;
+            font-size: 12.5px;
+            letter-spacing: 0.12em;
+            color: rgba(255, 255, 255, 0.64);
+            line-height: 1.5;
+        }
+
+        html[data-home-style="style-1"] #controls {
+            bottom: clamp(20px, 2.8vh, 30px);
+            right: clamp(32px, 3.6vw, 52px);
+            opacity: 0.78;
+            gap: 8px;
+        }
+
+        html[data-home-style="style-1"] #controls button {
+            width: 36px;
+            height: 36px;
+            font-size: 15px;
+            background: rgba(255, 255, 255, 0.05);
+            border: 1px solid rgba(255, 255, 255, 0.16);
+            box-shadow: none;
+        }
+
+        html[data-home-style="style-1"] #controls button:hover {
+            background: rgba(255, 255, 255, 0.92);
+            color: #0b0d12;
+            border-color: #ffffff;
+            transform: scale(1.04);
+        }
+
+        @media (max-width: 900px) and (orientation: portrait) {
+            html[data-home-style="style-1"] .info-panel {
+                flex: none;
+                width: 100%;
+                border-right: none;
+                border-top: 1px solid rgba(255, 255, 255, 0.08);
+                padding: 20px 20px 76px;
+            }
+
+            html[data-home-style="style-1"] .photo-panel {
+                flex: none;
+                width: 100%;
+                padding: 12px 12px 54px;
+            }
+
+            html[data-home-style="style-1"] .slide-date {
+                bottom: -38px;
+                left: 4px;
+                font-size: 11.5px;
+            }
+
+            html[data-home-style="style-1"] #controls {
+                bottom: 12px;
+                right: 16px;
+            }
         }
 
         /* --- Layout --- */
@@ -1109,182 +1423,257 @@
             box-shadow: 0 0 12px rgba(var(--style2-ambient-rgb), 0.55);
         }
 
-        /* --- Home Style 3: Gallery --- */
+        /* --- Home Style 3: Gallery（美术馆暖纸展厅 · Museum Plinth） --- */
         html[data-home-style="style-3"] body {
             color-scheme: light;
             background:
-                linear-gradient(180deg, #f0ece5 0%, #e7e0d4 44%, #ddd3c4 100%);
-            color: #161616;
+                radial-gradient(ellipse 80% 60% at 64% 38%, rgba(255, 251, 245, 0.72), transparent 65%),
+                #f3ede3;
+            color: #1f1a15;
         }
 
         html[data-home-style="style-3"] .info-panel {
-            width: 28%;
-            min-width: min(320px, 30vw);
-            padding-left: 42px;
-            padding-right: 32px;
-            padding-top: 9vh;
-            color: #161616;
-            background:
-                linear-gradient(180deg, rgba(245, 239, 229, 0.88), rgba(235, 226, 211, 0.60));
-            box-shadow: inset -1px 0 0 rgba(58, 47, 37, 0.06);
+            width: clamp(330px, 28vw, 430px);
+            min-width: 300px;
+            padding: clamp(40px, 6.5vh, 72px) 34px 36px clamp(32px, 3.6vw, 52px);
+            color: #1f1a15;
+            background: transparent;
+            box-shadow: none;
             position: relative;
-            z-index: 10;  /* 提升层级，避免被背景遮挡 */
-        }
-
-        /* ========== Style-3 平板屏幕优化 (2800×1800 及以上) ========== */
-        @media (min-width: 2560px) and (min-height: 1600px) {
-            html[data-home-style="style-3"] .info-panel {
-                padding-top: 7vh;  /* 减少 padding 让内容更靠上 */
-            }
-
-            html[data-home-style="style-3"] .time {
-                font-size: clamp(42px, 6vw, 68px);  /* 缩小字体范围 */
-            }
-
-            html[data-home-style="style-3"] .date {
-                font-size: clamp(11px, 1.6vw, 16px);  /* 缩小字体范围 */
-            }
-
-            html[data-home-style="style-3"] .greeting {
-                font-size: 15px;  /* 问候语同步缩小 */
-            }
-
-            html[data-home-style="style-3"] .weather-widget {
-                padding: 14px 16px;
-                margin-top: 16px;
-            }
-
-            html[data-home-style="style-3"] .weather-icon {
-                font-size: 32px;
-            }
-
-            html[data-home-style="style-3"] .weather-temp {
-                font-size: 26px;
-            }
-
-            html[data-home-style="style-3"] .weather-desc {
-                font-size: 15px;
-            }
-        }
-
-        html[data-home-style="style-3"] .greeting,
-        html[data-home-style="style-3"] .date,
-        html[data-home-style="style-3"] .weather-desc,
-        html[data-home-style="style-3"] .sender-name {
-            color: rgba(22, 22, 22, 0.58);
-        }
-
-        html[data-home-style="style-3"] .time,
-        html[data-home-style="style-3"] .weather-temp {
-            color: #161616;
-        }
-
-        
-        /* --- Style 3 Card Fit & Bounds --- */
-        html[data-home-style="style-3"] .info-panel {
-            width: clamp(340px, 28vw, 440px);
+            z-index: 10;
+            justify-content: space-between;
             box-sizing: border-box;
             overflow: visible;
-            padding-left: 40px;
-            padding-right: 28px;
         }
+
+        html[data-home-style="style-3"] .info-top {
+            gap: 0;
+        }
+
         html[data-home-style="style-3"] .greeting {
-            font-size: clamp(14px, 1.3vw, 18px);
-            margin-bottom: 8px;
+            width: 100%;
+            font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif;
+            font-size: 11px;
+            font-weight: 500;
+            letter-spacing: 0.24em;
+            color: #7d6852;
+            border-top: 1px solid rgba(82, 63, 43, 0.22);
+            padding-top: 14px;
+            margin-bottom: 14px;
+            opacity: 1;
         }
+
         html[data-home-style="style-3"] .time {
-            font-size: clamp(60px, 6.2vw, 115px);
+            font-family: 'Fraunces', 'Songti SC', 'STSong', Georgia, serif;
+            font-weight: 300;
+            font-size: clamp(54px, 5.6vw, 108px);
             line-height: 0.94;
             letter-spacing: -0.04em;
+            color: #1f1a15;
+            text-shadow: none;
             max-width: 100%;
             overflow: visible;
             white-space: nowrap;
         }
+
         html[data-home-style="style-3"] .date {
-            font-size: clamp(14px, 1.4vw, 22px);
+            font-family: 'Fraunces', 'Songti SC', 'STSong', Georgia, serif;
+            font-size: clamp(14px, 1.3vw, 20px);
+            font-weight: 400;
+            letter-spacing: 0.04em;
+            color: rgba(31, 26, 21, 0.72);
             white-space: nowrap;
             overflow: visible;
-            opacity: 0.85;
-            margin-top: 10px;
+            margin-top: 12px;
+        }
+
+        html[data-home-style="style-3"] .weather-widget {
+            margin-top: 20px;
+            padding: 14px 0 0;
+            width: 100%;
+            border: none;
+            border-top: 1px solid rgba(82, 63, 43, 0.16);
+            border-radius: 0;
+            background: transparent;
+            box-shadow: none;
+            backdrop-filter: none;
+            -webkit-backdrop-filter: none;
+            gap: 10px;
+            box-sizing: border-box;
+        }
+
+        html[data-home-style="style-3"] .weather-icon {
+            font-size: 22px;
+        }
+
+        html[data-home-style="style-3"] .weather-info {
+            flex-direction: row;
+            align-items: baseline;
+            gap: 8px;
+        }
+
+        html[data-home-style="style-3"] .weather-temp {
+            font-family: 'Fraunces', 'Songti SC', Georgia, serif;
+            font-size: 20px;
+            font-weight: 400;
+            color: #7a5634;
+        }
+
+        html[data-home-style="style-3"] .weather-desc {
+            font-size: 14px;
+            color: rgba(31, 26, 21, 0.64);
+        }
+
+        html[data-home-style="style-3"] .info-bottom {
+            margin-top: 20px;
+        }
+
+        html[data-home-style="style-3"] #chat-container {
+            max-height: clamp(150px, 28vh, 260px);
+            margin-bottom: 58px;
+            padding-top: 14px;
+            padding-right: 4px;
+            border-top: 1px solid rgba(82, 63, 43, 0.12);
+            mask-image: linear-gradient(to bottom, transparent, black 14%);
+            -webkit-mask-image: linear-gradient(to bottom, transparent, black 14%);
+        }
+
+        html[data-home-style="style-3"] .message-row,
+        html[data-home-style="style-3"] .my-message,
+        html[data-home-style="style-3"] .their-message {
+            max-width: 100%;
+            align-self: stretch;
+            align-items: flex-start;
+        }
+
+        html[data-home-style="style-3"] .sender-name {
+            color: #7d6852;
+            font-size: 11.5px;
+            margin-left: 0;
+            margin-bottom: 4px;
+            letter-spacing: 0.04em;
+        }
+
+        html[data-home-style="style-3"] .message-bubble,
+        html[data-home-style="style-3"] .their-message .message-bubble {
+            padding: 10px 14px;
+            background: rgba(255, 252, 246, 0.68);
+            border: 1px solid rgba(82, 63, 43, 0.10);
+            border-left: 2px solid #9a734c;
+            border-radius: 6px;
+            color: #2b231b;
+            font-size: 13.5px;
+            line-height: 1.55;
+            box-shadow: none;
+            backdrop-filter: none;
+        }
+
+        html[data-home-style="style-3"] .my-message .message-bubble {
+            background: rgba(154, 115, 76, 0.14);
+            border: 1px solid rgba(154, 115, 76, 0.28);
+            border-left: 2px solid #7a5634;
+            color: #1f1a15;
+            box-shadow: none;
+        }
+
+        html[data-home-style="style-3"] #chat-input-area {
+            padding: 10px 0 0;
+        }
+
+        html[data-home-style="style-3"] #chat-input {
+            background: rgba(255, 252, 246, 0.84);
+            color: #1f1a15;
+            border: 1px solid rgba(82, 63, 43, 0.16);
+            font-size: 14px;
+            padding: 10px 14px;
+        }
+
+        html[data-home-style="style-3"] #chat-input::placeholder {
+            color: rgba(31, 26, 21, 0.45);
+        }
+
+        html[data-home-style="style-3"] #chat-send-btn {
+            color: #7a5634;
         }
 
         html[data-home-style="style-3"] .photo-panel {
-            width: 72%;
-            padding: 42px 42px 42px 10px;
+            flex: 1;
+            min-width: 0;
+            width: auto;
+            padding: clamp(28px, 3.8vw, 52px) clamp(28px, 3.8vw, 52px) clamp(28px, 3.8vw, 52px) 16px;
         }
 
         html[data-home-style="style-3"] #slideshow-container {
-            border-radius: 38px;
-            background: #f8f3ea;
+            border-radius: 12px;
+            background: #faf6ef;
             box-shadow:
-                0 1px 2px rgba(63, 47, 26, 0.08),
-                0 10px 24px rgba(63, 47, 26, 0.10),
-                0 34px 90px rgba(63, 47, 26, 0.12),
-                inset 0 0 0 1px rgba(48, 36, 20, 0.06);
+                0 28px 72px rgba(68, 52, 34, 0.14),
+                0 6px 18px rgba(68, 52, 34, 0.08),
+                inset 0 0 0 1px rgba(68, 52, 34, 0.10);
         }
 
         html[data-home-style="style-3"] .slide-bg {
-            filter: blur(30px) brightness(98%) saturate(0.72);
-            opacity: 0.82;
+            filter: blur(48px) brightness(1.06) saturate(0.45);
+            opacity: 0.14;
             transform: scale(1.05);
         }
 
         html[data-home-style="style-3"] .slide {
-            padding: 46px;
+            padding: clamp(26px, 3vw, 44px);
             box-sizing: border-box;
             object-fit: contain;
             object-position: center center;
-            filter: drop-shadow(0 22px 46px rgba(43, 31, 12, 0.18));
+            filter: drop-shadow(0 16px 34px rgba(54, 40, 22, 0.16));
         }
 
         html[data-home-style="style-3"] .slide-date {
-            top: 28px;
+            top: 24px;
             bottom: auto;
-            right: 28px;
-            color: rgba(20, 15, 10, 0.92);
-            background: rgba(255, 249, 241, 0.84);
+            right: 24px;
+            color: #3a2e22;
+            background: rgba(250, 246, 239, 0.92);
             text-shadow: none;
-            border-radius: 16px;
-            border: 1px solid rgba(58, 47, 37, 0.10);
-        }
-
-        html[data-home-style="style-3"] .weather-widget {
-            border-left-color: #88643d;
-        }
-
-        html[data-home-style="style-3"] .their-message .message-bubble {
-            background-color: rgba(36, 27, 16, 0.08);
-            color: #161616;
-        }
-
-        html[data-home-style="style-3"] .my-message .message-bubble {
-            background-color: rgba(138, 100, 61, 0.92);
-            color: #fff;
-        }
-
-        html[data-home-style="style-3"] #chat-input {
-            background: rgba(255, 255, 255, 0.72);
-            color: #161616;
-            border-color: rgba(22, 22, 22, 0.12);
-        }
-
-        html[data-home-style="style-3"] #chat-input::placeholder {
-            color: rgba(22, 22, 22, 0.42);
+            border-radius: 6px;
+            border: 1px solid rgba(68, 52, 34, 0.14);
+            font-family: 'Fraunces', 'Songti SC', Georgia, serif;
+            font-size: 13px;
+            letter-spacing: 0.08em;
+            padding: 7px 14px;
+            box-shadow: 0 6px 18px rgba(54, 40, 22, 0.08);
         }
 
         html[data-home-style="style-3"] #controls {
-            opacity: 0.9;
+            bottom: clamp(44px, 5vw, 72px);
+            right: clamp(44px, 5vw, 72px);
+            gap: 8px;
+            opacity: 0.85;
         }
 
         html[data-home-style="style-3"] #controls button {
-            background: rgba(255, 249, 241, 0.64);
-            color: #3a2f25;
-            border-color: rgba(58, 47, 37, 0.14);
+            width: 40px;
+            height: 40px;
+            font-size: 16px;
+            background: rgba(250, 246, 239, 0.82);
+            color: #3a2e22;
+            border-color: rgba(68, 52, 34, 0.16);
+            box-shadow: 0 6px 18px rgba(54, 40, 22, 0.08);
         }
 
         html[data-home-style="style-3"] #controls button:hover {
-            background: rgba(255, 249, 241, 0.92);
-            color: #161616;
+            background: #1f1a15;
+            color: #faf6ef;
+            border-color: #1f1a15;
+        }
+
+        /* ========== Style-3 平板屏幕优化 (2560×1600 及以上) ========== */
+        @media (min-width: 2560px) and (min-height: 1600px) {
+            html[data-home-style="style-3"] .info-panel {
+                padding-top: 6vh;
+            }
+
+            html[data-home-style="style-3"] .time {
+                font-size: clamp(56px, 5.2vw, 92px);
+            }
         }
 
         /* --- Home Style 4: Floating Glass (浮光琉璃 · Floating Crystal) --- */
@@ -1582,29 +1971,31 @@
         html[data-home-style="style-4"] #controls button:hover {
             background: rgba(255, 255, 255, 0.92);
             color: #0b0d12;
-        }/* --- Home Style 6: Editorial Poster --- */
+        }
+
+        /* --- Home Style 6: Editorial Poster（当代独立杂志跨页 · Editorial Print） --- */
         html[data-home-style="style-6"] body {
             color-scheme: light;
-            background:
-                linear-gradient(180deg, rgba(244, 241, 236, 0.98), rgba(231, 234, 237, 0.98)),
-                #eef1f4;
-            color: #243038;
-            --style6-side-width: clamp(320px, 25vw, 440px);
-            --style6-frame-gap: clamp(28px, 3.2vw, 56px);
-            --style6-surface-a: 244, 241, 236;
-            --style6-surface-b: 223, 229, 235;
-            --style6-surface-c: 201, 209, 218;
+            background: #f4f2ee;
+            color: #192228;
+            --style6-side-width: clamp(320px, 27vw, 440px);
+            --style6-frame-gap: clamp(28px, 3.2vw, 52px);
+            --style6-surface-a: 244, 242, 238;
+            --style6-surface-b: 236, 234, 230;
+            --style6-surface-c: 214, 210, 204;
         }
 
         html[data-home-style="style-6"] .info-panel {
             width: var(--style6-side-width);
-            min-width: 320px;
-            padding: calc(var(--style6-frame-gap) + 4px) 28px calc(var(--style6-frame-gap) - 4px) calc(var(--style6-frame-gap) + 4px);
+            min-width: 310px;
+            padding: var(--style6-frame-gap) clamp(24px, 2.4vw, 36px) var(--style6-frame-gap) var(--style6-frame-gap);
             background:
-                linear-gradient(180deg, rgba(var(--style6-surface-a), 0.96), rgba(var(--style6-surface-b), 0.78));
+                linear-gradient(180deg, rgba(var(--style6-surface-a), 0.96), rgba(var(--style6-surface-b), 0.72));
+            border-right: 1px solid rgba(25, 34, 40, 0.08);
             box-shadow: none;
-            color: #243038;
+            color: #192228;
             overflow: hidden;
+            justify-content: space-between;
         }
 
         html[data-home-style="style-6"] .info-panel::before {
@@ -1613,8 +2004,7 @@
             inset: 0;
             pointer-events: none;
             background:
-                linear-gradient(90deg, rgba(255, 255, 255, 0.42), rgba(255, 255, 255, 0.12)),
-                radial-gradient(circle at 82% 22%, rgba(var(--style6-surface-c), 0.22), transparent 34%);
+                radial-gradient(circle at 82% 18%, rgba(var(--style6-surface-c), 0.16), transparent 40%);
         }
 
         html[data-home-style="style-6"] .info-top,
@@ -1624,34 +2014,46 @@
             width: 100%;
         }
 
+        html[data-home-style="style-6"] .info-top {
+            gap: 0;
+        }
+
         html[data-home-style="style-6"] .greeting {
-            font-size: 12px;
-            letter-spacing: 0.22em;
+            width: 100%;
+            font-size: 11px;
+            font-weight: 600;
+            letter-spacing: 0.24em;
             text-transform: uppercase;
-            color: rgba(43, 52, 56, 0.75);
+            color: rgba(25, 34, 40, 0.68);
+            border-top: 1.5px solid #1e2830;
+            padding-top: 12px;
+            margin-bottom: 14px;
+            opacity: 1;
         }
 
         html[data-home-style="style-6"] .time {
-            font-family: 'Fraunces', Georgia, "Times New Roman", serif;
-            font-size: clamp(64px, 9vw, 150px); /* 更平滑的响应式缩放 */
-            line-height: 0.92;
+            font-family: 'Fraunces', 'Songti SC', Georgia, "Times New Roman", serif;
+            font-size: clamp(68px, 8.6vw, 152px);
+            line-height: 0.90;
             letter-spacing: -0.06em;
             font-weight: 300;
             font-feature-settings: var(--font-tabular-nums, "tnum");
-            color: #243038;
+            color: #192228;
+            text-shadow: none;
         }
 
         html[data-home-style="style-6"] .date {
-            font-family: 'Fraunces', Georgia, "Times New Roman", serif;
-            font-size: clamp(18px, 2.6vw, 42px); /* 更平滑的响应式缩放 */
-            line-height: 1.14;
+            font-family: 'Fraunces', 'Songti SC', Georgia, "Times New Roman", serif;
+            font-size: clamp(18px, 2.2vw, 34px);
+            line-height: 1.18;
             letter-spacing: -0.02em;
-            color: rgba(36, 48, 56, 0.92);
+            color: rgba(25, 34, 40, 0.90);
             white-space: normal;
             max-width: none;
             display: flex;
             flex-direction: column;
-            gap: 4px;
+            gap: 2px;
+            margin-top: 14px;
         }
 
         html[data-home-style="style-6"] .date-line {
@@ -1660,44 +2062,63 @@
         }
 
         html[data-home-style="style-6"] .weather-widget {
-            margin-top: 24px;
-            width: auto;
+            margin-top: 20px;
+            width: 100%;
             background: transparent;
             border: none;
+            border-top: 1px solid rgba(25, 34, 40, 0.12);
+            border-radius: 0;
             box-shadow: none;
-            padding: 0;
+            backdrop-filter: none;
+            padding: 14px 0 0;
+            gap: 10px;
         }
 
-        html[data-home-style="style-6"] .weather-icon,
+        html[data-home-style="style-6"] .weather-icon {
+            font-size: 20px;
+        }
+
+        html[data-home-style="style-6"] .weather-info {
+            flex-direction: row;
+            align-items: baseline;
+            gap: 8px;
+        }
+
         html[data-home-style="style-6"] .weather-temp {
-            color: #4f5f69;
+            font-family: 'Fraunces', Georgia, serif;
+            font-size: 20px;
+            font-weight: 400;
+            color: #2f3d46;
         }
 
         html[data-home-style="style-6"] .weather-desc,
         html[data-home-style="style-6"] .sender-name {
-            color: rgba(43, 52, 56, 0.62);
+            font-size: 13px;
+            color: rgba(25, 34, 40, 0.58);
         }
 
         html[data-home-style="style-6"] .info-bottom {
             margin-top: 18px;
         }
 
-        /* ========== 留言区优化 ========== */
+        /* 杂志专栏式无盒留言流 */
         html[data-home-style="style-6"] #chat-container {
-            min-height: 168px;
-            max-height: 280px;  /* 修复：增加高度 */
+            min-height: 136px;
+            max-height: clamp(170px, 28vh, 270px);
             box-sizing: border-box;
             width: 100%;
-            margin-bottom: 70px;
-            padding: 18px 18px 12px;
-            border-top: none;
-            background: rgba(255, 255, 255, 0.52);
-            border-radius: 28px;
-            border: 1px solid rgba(36, 48, 56, 0.06);
-            box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.26);
-            overflow-y: auto;  /* 修复：支持滚动 */
+            margin-bottom: 58px;
+            padding: 16px 4px 8px 0;
+            border: none;
+            border-top: 1px solid rgba(25, 34, 40, 0.12);
+            border-radius: 0;
+            background: transparent;
+            box-shadow: none;
+            overflow-y: auto;
             scrollbar-width: thin;
-            scrollbar-color: rgba(36, 48, 56, 0.2) transparent;
+            scrollbar-color: rgba(25, 34, 40, 0.2) transparent;
+            mask-image: linear-gradient(to bottom, transparent, black 14%);
+            -webkit-mask-image: linear-gradient(to bottom, transparent, black 14%);
         }
 
         html[data-home-style="style-6"] #chat-container::-webkit-scrollbar {
@@ -1705,14 +2126,18 @@
         }
 
         html[data-home-style="style-6"] #chat-container::-webkit-scrollbar-thumb {
-            background: rgba(36, 48, 56, 0.2);
+            background: rgba(25, 34, 40, 0.2);
             border-radius: 2px;
         }
 
-        html[data-home-style="style-6"] .message-row {
+        html[data-home-style="style-6"] .message-row,
+        html[data-home-style="style-6"] .my-message,
+        html[data-home-style="style-6"] .their-message {
             max-width: 100%;
+            align-self: stretch;
+            align-items: flex-start;
             margin-bottom: 12px;
-            opacity: 0.7;
+            opacity: 0.68;
             transition: opacity 0.3s ease;
         }
 
@@ -1725,34 +2150,41 @@
             opacity: 1;
         }
 
+        html[data-home-style="style-6"] .sender-name {
+            font-size: 11.5px;
+            margin-left: 0;
+            margin-bottom: 2px;
+            letter-spacing: 0.04em;
+        }
+
         html[data-home-style="style-6"] .message-bubble {
             padding: 0;
             background: transparent;
             border: none;
             border-radius: 0;
-            color: rgba(36, 48, 56, 0.74);
-            font-size: 15px;
-            line-height: 1.5;
+            color: rgba(25, 34, 40, 0.78);
+            font-size: 14px;
+            line-height: 1.54;
             box-shadow: none;
+            backdrop-filter: none;
         }
 
         html[data-home-style="style-6"] .my-message .message-bubble {
-            color: rgba(36, 48, 56, 0.94);
+            color: #192228;
+            font-weight: 500;
         }
 
-        /* ========== 输入框改进 ========== */
         html[data-home-style="style-6"] #chat-input-area {
             position: absolute;
             left: 0;
             bottom: 0;
             width: 100%;
-            padding: 10px 12px 0 0;
+            padding: 10px 0 0;
             opacity: 0.92;
             transition: opacity 0.28s ease;
             pointer-events: auto;
         }
 
-        /* 桌面端轻微增强可见度 */
         @media (min-width: 769px) {
             html[data-home-style="style-6"] .info-panel:hover #chat-input-area,
             html[data-home-style="style-6"] #chat-input-area:hover,
@@ -1761,31 +2193,32 @@
             }
         }
 
-        /* 移动端直接显示完整输入栏 */
         @media (max-width: 768px) {
             html[data-home-style="style-6"] #chat-input-area {
                 opacity: 1;
                 pointer-events: auto;
             }
-            
+
             html[data-home-style="style-6"] #chat-input {
                 display: block;
             }
         }
 
         html[data-home-style="style-6"] #chat-input {
-            background: rgba(255, 255, 255, 0.76);
-            border-color: rgba(36, 48, 56, 0.10);
-            color: #243038;
-            border-radius: 22px;
+            background: rgba(255, 255, 255, 0.78);
+            border-color: rgba(25, 34, 40, 0.14);
+            color: #192228;
+            border-radius: 20px;
+            font-size: 14px;
+            padding: 10px 14px;
         }
 
         html[data-home-style="style-6"] #chat-input::placeholder {
-            color: rgba(36, 48, 56, 0.55);
+            color: rgba(25, 34, 40, 0.52);
         }
 
         html[data-home-style="style-6"] #chat-send-btn {
-            color: #50626d;
+            color: #2f3d46;
         }
 
         html[data-home-style="style-6"] .photo-panel {
@@ -1794,26 +2227,22 @@
             height: 100%;
             padding: var(--style6-frame-gap);
             overflow: hidden;
+            background: #f4f2ee;
         }
 
-        /* ========== 照片智能布局 ========== */
-
+        /* 无框画册跨页主图 */
         html[data-home-style="style-6"] #slideshow-container {
             position: relative;
             width: 100%;
             height: 100%;
-            background:
-                linear-gradient(180deg, rgba(255, 255, 255, 0.94), rgba(249, 248, 246, 0.96));
-            box-shadow:
-                0 28px 80px rgba(74, 86, 96, 0.10),
-                inset 0 0 0 1px rgba(50, 60, 68, 0.04);
-            border-radius: 24px;  /* 修复：圆角减小到 24px */
+            background: transparent;
+            box-shadow: none;
+            border-radius: 4px;
+            overflow: visible;
         }
 
         html[data-home-style="style-6"] .slide-bg {
-            filter: blur(8px) brightness(100%) saturate(1.0);  /* 修复：减轻模糊 */
-            opacity: 0.6;  /* 修复：提高不透明度 */
-            transform: scale(1.02);
+            display: none;
         }
 
         html[data-home-style="style-6"] .slide {
@@ -1822,75 +2251,65 @@
             width: 100%;
             height: 100%;
             box-sizing: border-box;
-            padding: calc(var(--style6-frame-gap) + 40px)
-                     calc(var(--style6-frame-gap) + 40px)
-                     calc(var(--style6-frame-gap) + 40px)
-                     calc(var(--style6-frame-gap) + 40px);
+            padding: clamp(8px, 1.5vw, 24px) clamp(8px, 1.5vw, 24px) 58px;
             object-fit: contain;
             object-position: center center;
-            filter: drop-shadow(0 18px 42px rgba(43, 52, 56, 0.10));
+            filter: drop-shadow(0 24px 56px rgba(25, 34, 40, 0.14));
         }
 
-        /* 横图优化 */
-        html[data-home-style="style-6"] .slide.is-landscape {
-            object-position: center center;
-        }
-
-        /* 竖图优化 */
-        html[data-home-style="style-6"] .slide.is-portrait {
-            object-position: center center;
-        }
-
-        /* 方图优化 */
+        html[data-home-style="style-6"] .slide.is-landscape,
+        html[data-home-style="style-6"] .slide.is-portrait,
         html[data-home-style="style-6"] .slide.is-square {
             object-position: center center;
         }
 
         html[data-home-style="style-6"] .slide-date {
             top: auto;
-            bottom: 22px;
-            left: calc(var(--style6-frame-gap) + 14px);
+            bottom: 6px;
+            left: clamp(8px, 1.5vw, 24px);
             right: auto;
-            max-width: calc(100% - (var(--style6-frame-gap) * 2) - 156px);
+            max-width: calc(100% - 140px);
             box-sizing: border-box;
-            color: rgba(36, 48, 56, 0.82);
-            background: rgba(255, 255, 255, 0.86);
+            color: rgba(25, 34, 40, 0.64);
+            background: transparent;
             text-shadow: none;
-            border: 1px solid rgba(36, 48, 56, 0.08);
-            border-radius: 999px;
-            box-shadow: 0 10px 28px rgba(74, 86, 96, 0.08);
+            border: none;
+            border-radius: 0;
+            box-shadow: none;
+            backdrop-filter: none;
+            padding: 0;
             font-size: 12px;
-            letter-spacing: 0.08em;
+            line-height: 1.5;
+            letter-spacing: 0.12em;
             white-space: nowrap;
             overflow: hidden;
             text-overflow: ellipsis;
         }
 
-        /* ========== 控制按钮 ========== */
         html[data-home-style="style-6"] #controls {
             position: absolute;
-            bottom: calc(var(--style6-frame-gap) + 14px);
-            right: calc(var(--style6-frame-gap) + 14px);
-            gap: 12px;
+            bottom: var(--style6-frame-gap);
+            right: var(--style6-frame-gap);
+            gap: 8px;
             z-index: 122;
-            opacity: 0.9;
+            opacity: 0.85;
         }
 
         html[data-home-style="style-6"] #controls button {
-            width: 52px;
-            height: 52px;
-            background: rgba(255, 255, 255, 0.78);
-            color: #34424c;
-            border-color: rgba(52, 66, 76, 0.10);
-            backdrop-filter: blur(18px);
-            border-radius: 50%;
-            cursor: pointer;
-            transition: all 0.2s ease;
+            width: 40px;
+            height: 40px;
+            font-size: 16px;
+            background: rgba(255, 255, 255, 0.72);
+            color: #2f3d46;
+            border-color: rgba(25, 34, 40, 0.12);
+            backdrop-filter: blur(12px);
+            box-shadow: 0 6px 18px rgba(25, 34, 40, 0.06);
         }
 
         html[data-home-style="style-6"] #controls button:hover {
-            background: rgba(255, 255, 255, 0.96);
-            color: #192127;
+            background: #192228;
+            color: #f4f2ee;
+            border-color: #192228;
         }
 
         @media screen and (min-width: 1920px) {
@@ -2973,7 +3392,7 @@
     <script>
         const CURRENT_USER = {{ username | tojson }};
     </script>
-    <script src="{{ url_for('static', filename='script.js') }}?v=1.8"></script>
+    <script src="{{ url_for('static', filename='script.js') }}?v=1.9"></script>
 
     <!-- V1.3 Info Logic -->
     <script>
