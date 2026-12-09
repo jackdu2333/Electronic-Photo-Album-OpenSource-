@@ -159,10 +159,12 @@ document.addEventListener('DOMContentLoaded', () => {
             const primary = mixColor(averageColor, [255, 255, 255], 0.12);
             const secondary = mixColor(brightColor, [120, 164, 220], 0.22);
             const tertiary = mixColor(darkColor, [12, 18, 28], 0.36);
+            const ambientAccent = mixColor(averageColor, [255, 234, 228], 0.24);
 
             root.style.setProperty('--style2-panel-color-a', colorToCss(primary));
             root.style.setProperty('--style2-panel-color-b', colorToCss(secondary));
             root.style.setProperty('--style2-panel-color-c', colorToCss(tertiary));
+            root.style.setProperty('--style2-ambient-rgb', colorToCss(ambientAccent));
 
             const glassA = mixColor(averageColor, [255, 214, 165], 0.16);
             const glassB = mixColor(brightColor, [255, 238, 192], 0.18);
@@ -199,6 +201,66 @@ document.addEventListener('DOMContentLoaded', () => {
         // Preload cache: fetch the next photo in advance
         let preloadedPhoto = null;
         let preloadedImgEl = null; // Keep an Image() reference to hold browser cache
+
+        const STYLE2_CHANNEL_LABELS = {
+            today_memory: '今日回忆',
+            long_time_no_see: '好久不见',
+            story: '小故事',
+            highlight: '高光时刻',
+            serendipity: '随缘漫游'
+        };
+
+        function restartStyle2Progress() {
+            const fill = document.getElementById('style2-progress-fill');
+            if (!fill) return;
+            fill.style.transition = 'none';
+            fill.style.width = '0%';
+            void fill.offsetWidth;
+            fill.style.transition = `width ${SLIDE_DURATION}ms linear`;
+            fill.style.width = '100%';
+        }
+
+        function updateStyle2Subtitle(photoData) {
+            const dateEl = document.getElementById('style2-subtitle-date');
+            const dotEl = document.getElementById('style2-subtitle-dot');
+            const ageEl = document.getElementById('style2-subtitle-age');
+            const pillEl = document.getElementById('style2-curator-pill');
+            if (!dateEl || !dotEl || !ageEl || !pillEl) return;
+
+            const rawDate = photoData && photoData.date ? String(photoData.date).trim() : '';
+            dateEl.textContent = rawDate ? rawDate.replace(/-/g, ' · ') : '';
+
+            let photoAgeText = '';
+            if (rawDate && BABY_CONFIG.birthday) {
+                const rawAge = getBabyAge(rawDate);
+                if (rawAge) {
+                    photoAgeText = `拍这张时${rawAge.replace(/了$/, '').trim()}`;
+                }
+            }
+            ageEl.textContent = photoAgeText;
+            dotEl.hidden = !(rawDate && photoAgeText);
+
+            if (photoData && photoData.is_salvaged === true) {
+                pillEl.textContent = '✦ 深海打捞 · 记忆重现';
+                pillEl.classList.add('is-salvaged');
+                pillEl.hidden = false;
+            } else {
+                pillEl.classList.remove('is-salvaged');
+                const channelKey = photoData && photoData.recommend_channel ? String(photoData.recommend_channel) : '';
+                const channelLabel = STYLE2_CHANNEL_LABELS[channelKey] || '';
+                const reason = photoData && photoData.recommend_reason ? String(photoData.recommend_reason).trim() : '';
+                if (channelLabel && reason && reason !== channelLabel && reason.length <= 14) {
+                    pillEl.textContent = `✦ ${channelLabel} · ${reason}`;
+                    pillEl.hidden = false;
+                } else if (channelLabel || reason) {
+                    pillEl.textContent = `✦ ${channelLabel || reason}`;
+                    pillEl.hidden = false;
+                } else {
+                    pillEl.textContent = '';
+                    pillEl.hidden = true;
+                }
+            }
+        }
 
         // Start slideshow immediately using server logic
         nextImage();
@@ -238,6 +300,18 @@ document.addEventListener('DOMContentLoaded', () => {
                 .catch(err => console.error("Poll error", err));
         }
 
+        function formatRecommendChannelLabel(photoData) {
+            if (!photoData) return '';
+            if (photoData.is_salvaged === true) return '深海打捞';
+            const rawChannel = String(photoData.recommend_channel || '').trim();
+            if (!rawChannel) return '';
+            const extraAliases = {
+                mini_story: '小故事',
+                highlights: '高光时刻'
+            };
+            return STYLE2_CHANNEL_LABELS[rawChannel] || extraAliases[rawChannel] || rawChannel;
+        }
+
         // Functions
         function showImage(photoData, direction = 'next') {
             if (!photoData || !photoData.url) return;
@@ -246,6 +320,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
             const url = getPhotoDisplayUrl(photoData);
             const date = photoData.date;
+
+            updateStyle2Subtitle(photoData);
+            restartStyle2Progress();
 
             // Create Slide Group (starts invisible, opacity:0 via CSS)
             const group = document.createElement('div');
@@ -288,20 +365,43 @@ document.addEventListener('DOMContentLoaded', () => {
                 const dateEl = document.createElement('div');
                 dateEl.className = 'slide-date';
 
-                // 使用 textContent 防止 XSS
-                dateEl.textContent = `拍摄于: ${date}`;
+                const primaryLine = document.createElement('div');
+                primaryLine.className = 'slide-date-primary';
+
+                const channelDot = document.createElement('span');
+                channelDot.className = 'slide-channel-dot';
+                channelDot.setAttribute('aria-hidden', 'true');
+                primaryLine.appendChild(channelDot);
+
+                const channelLabel = formatRecommendChannelLabel(photoData);
+                if (channelLabel) {
+                    const channelSpan = document.createElement('span');
+                    channelSpan.className = 'slide-channel-prefix';
+                    channelSpan.textContent = `${channelLabel} · `;
+                    primaryLine.appendChild(channelSpan);
+                }
+
+                const prefixSpan = document.createElement('span');
+                prefixSpan.className = 'slide-date-prefix';
+                prefixSpan.textContent = '拍摄于: ';
+                primaryLine.appendChild(prefixSpan);
+
+                const valueSpan = document.createElement('span');
+                valueSpan.className = 'slide-date-value';
+                valueSpan.textContent = date;
+                primaryLine.appendChild(valueSpan);
+
+                dateEl.appendChild(primaryLine);
 
                 // Baby Age Logic (Only if name matches or any tag exists if name is generic)
                 const targetName = window.BABY_CONFIG.name || "宝宝";
                 if (photoData.tags && (photoData.tags.indexOf(targetName) !== -1)) {
                     const ageText = getBabyAge(date);
                     if (ageText) {
-                        const ageSpan = document.createElement('span');
-                        ageSpan.style.fontSize = '0.9em';
-                        ageSpan.style.opacity = '0.9';
-                        ageSpan.textContent = ageText;
-                        dateEl.appendChild(document.createElement('br'));
-                        dateEl.appendChild(ageSpan);
+                        const ageLine = document.createElement('div');
+                        ageLine.className = 'slide-age-line';
+                        ageLine.textContent = ageText;
+                        dateEl.appendChild(ageLine);
                     }
                 }
 
@@ -401,6 +501,25 @@ document.addEventListener('DOMContentLoaded', () => {
         // Get baby config from backend
         const BABY_CONFIG = window.BABY_CONFIG || { name: '', birthday: '' };
 
+        function updateStyle2BabyCurrentAge() {
+            const ageEl = document.getElementById('style2-baby-age');
+            if (!ageEl || !BABY_CONFIG.birthday) return;
+            const now = new Date();
+            const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+            const rawAge = getBabyAge(todayStr);
+            if (!rawAge) {
+                ageEl.textContent = '';
+                return;
+            }
+            const cleanAge = rawAge.replace(/了$/, '').trim();
+            if (BABY_CONFIG.name && cleanAge.startsWith(BABY_CONFIG.name)) {
+                const agePart = cleanAge.slice(BABY_CONFIG.name.length).trim();
+                ageEl.textContent = agePart ? `${BABY_CONFIG.name} · ${agePart}` : BABY_CONFIG.name;
+            } else {
+                ageEl.textContent = cleanAge;
+            }
+        }
+
         function getBabyAge(dateStr) {
             if (!dateStr) return null;
 
@@ -448,6 +567,8 @@ document.addEventListener('DOMContentLoaded', () => {
             }
             return result + "了";
         }
+
+        updateStyle2BabyCurrentAge();
 
         function nextImage() {
             // ✅ Use preloaded photo if available for instant display
@@ -507,6 +628,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
         function resetTimer() {
             startSlideshowTimer();
+            restartStyle2Progress();
         }
 
         // Event Listeners (Override inline onclicks logic)
@@ -595,6 +717,25 @@ document.addEventListener('DOMContentLoaded', () => {
                 .replace(/'/g, '&#39;');
         }
 
+        function formatMessageTime(ts) {
+            if (!ts) return '';
+            const parsed = new Date(typeof ts === 'string' ? ts.replace(' ', 'T') : ts);
+            if (Number.isNaN(parsed.getTime())) return '';
+            const now = new Date();
+            const hh = String(parsed.getHours()).padStart(2, '0');
+            const mm = String(parsed.getMinutes()).padStart(2, '0');
+            const isSameDay =
+                parsed.getFullYear() === now.getFullYear() &&
+                parsed.getMonth() === now.getMonth() &&
+                parsed.getDate() === now.getDate();
+            if (isSameDay) {
+                return ` · ${hh}:${mm}`;
+            }
+            const m = String(parsed.getMonth() + 1).padStart(2, '0');
+            const d = String(parsed.getDate()).padStart(2, '0');
+            return ` · ${m}-${d} ${hh}:${mm}`;
+        }
+
         function renderMessages(messages) {
             // 只有当用户本来就在底部附近时，刷新后才自动吸附到底部；
             // 否则保留当前位置，避免用户向上翻历史留言时被强制拉回底部。
@@ -605,13 +746,12 @@ document.addEventListener('DOMContentLoaded', () => {
 
             messages.forEach(msg => {
                 const row = document.createElement('div');
-                row.className = `message-row ${msg.sender === CURRENT_USER ? 'my-message' : 'their-message'}`;
+                const isMine = msg.sender === CURRENT_USER;
+                row.className = `message-row ${isMine ? 'my-message' : 'their-message'}`;
 
-                // Show name for others
-                let nameHtml = '';
-                if (msg.sender !== CURRENT_USER) {
-                    nameHtml = `<div class="sender-name">${escapeHtml(msg.sender)}</div>`;
-                }
+                const timeSuffix = formatMessageTime(msg.timestamp);
+                const senderText = `${escapeHtml(msg.sender || '家人')}${escapeHtml(timeSuffix)}`;
+                const nameHtml = `<div class="sender-name${isMine ? ' my-sender-name' : ''}">${senderText}</div>`;
 
                 row.innerHTML = `
                     ${nameHtml}
