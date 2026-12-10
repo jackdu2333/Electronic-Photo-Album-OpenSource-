@@ -70,6 +70,8 @@ def upload_file():
         filename = f"{unique_id}_{index}.{ext}"
         upload_folder = current_app.config.get('UPLOAD_FOLDER', 'static/photos')
         saved_path = os.path.join(upload_folder, filename)
+        # 目录可能尚未创建（新部署、数据目录被清理），落盘前确保存在
+        os.makedirs(upload_folder, exist_ok=True)
 
         # Smart Compress Logic
         try:

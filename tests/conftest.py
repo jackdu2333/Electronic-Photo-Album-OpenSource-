@@ -18,14 +18,12 @@ def test_env():
         'FLASK_DEBUG': os.environ.get('FLASK_DEBUG'),
         'SECRET_KEY': os.environ.get('SECRET_KEY'),
         'ADMIN_USERS': os.environ.get('ADMIN_USERS'),
-        'ENABLE_BACKGROUND_INDEX_REBUILD': os.environ.get('ENABLE_BACKGROUND_INDEX_REBUILD'),
     }
 
     # 设置测试环境
     os.environ['FLASK_DEBUG'] = 'true'
     os.environ['SECRET_KEY'] = 'test-secret-key-for-testing-only-12345678'
     os.environ['ADMIN_USERS'] = 'admin:TestPass123!'
-    os.environ['ENABLE_BACKGROUND_INDEX_REBUILD'] = 'false'
 
     yield
 
@@ -38,30 +36,22 @@ def test_env():
 
 
 @pytest.fixture
-def app_instance(test_env):
-    """创建 Flask 应用实例"""
-    import importlib
+def app_instance(test_env, tmp_path):
+    """创建 Flask 应用实例。
 
-    import app
-    importlib.reload(app)
+    经应用工厂显式创建，不依赖模块级 import 副作用，也不需要 reload；
+    上传目录与数据库落在每个用例独立的临时目录。
+    """
+    from app import create_app
 
-    app.app.config['TESTING'] = True
-    app.app.config['UPLOAD_FOLDER'] = '/tmp/test-uploads'
-    app.app.config['DATABASE_FILE'] = '/tmp/test-photos.db'
+    application = create_app()
+    application.config['TESTING'] = True
+    application.config['UPLOAD_FOLDER'] = str(tmp_path / 'uploads')
+    application.config['DATABASE_FILE'] = str(tmp_path / 'photos.db')
 
-    # 创建上传目录
-    os.makedirs('/tmp/test-uploads', exist_ok=True)
+    os.makedirs(application.config['UPLOAD_FOLDER'], exist_ok=True)
 
-    yield app.app
-
-    # 清理
-    import shutil
-    for path in ['/tmp/test-uploads', '/tmp/test-photos.db']:
-        if os.path.exists(path):
-            if os.path.isdir(path):
-                shutil.rmtree(path)
-            else:
-                os.remove(path)
+    yield application
 
 
 @pytest.fixture

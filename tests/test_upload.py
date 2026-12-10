@@ -88,32 +88,25 @@ class TestFileUpload:
     """文件上传功能测试（需要 Flask 测试客户端）"""
 
     @pytest.fixture
-    def client(self):
-        """创建 Flask 测试客户端"""
-        # 设置测试环境变量
+    def client(self, tmp_path):
+        """创建 Flask 测试客户端。
+
+        用应用工厂显式建实例，上传目录用每个用例独立的临时目录：
+        不依赖 import 副作用，用例之间也不互相串数据。
+        """
         os.environ['FLASK_DEBUG'] = 'true'
         os.environ['SECRET_KEY'] = 'test-secret-key-for-testing-only-12345'
         os.environ['ADMIN_USERS'] = 'admin:TestPass123!'
 
-        import importlib
+        from app import create_app
 
-        import app
-        importlib.reload(app)
+        app = create_app()
+        app.config['TESTING'] = True
+        app.config['WTF_CSRF_ENABLED'] = False
+        app.config['UPLOAD_FOLDER'] = str(tmp_path / 'uploads')
 
-        app.app.config['TESTING'] = True
-        app.app.config['WTF_CSRF_ENABLED'] = False
-        app.app.config['UPLOAD_FOLDER'] = '/tmp/test-uploads'
-
-        # 创建上传目录
-        os.makedirs('/tmp/test-uploads', exist_ok=True)
-
-        with app.app.test_client() as client:
+        with app.test_client() as client:
             yield client
-
-        # 清理
-        import shutil
-        if os.path.exists('/tmp/test-uploads'):
-            shutil.rmtree('/tmp/test-uploads')
 
     def test_upload_requires_auth(self, client):
         """上传需要认证"""
