@@ -637,6 +637,39 @@ def approved_captions(photo_id: str) -> List[str]:
         conn.close()
 
 
+def auto_analysis_queue_depth() -> Dict[str, Any]:
+    """待自动分析的照片数量（只读，供健康检查与运维观测）。
+
+    口径与 process_auto_analysis 的挑选条件一致：可见、尚未成功分析、重试未超限的照片。
+    另给出其中因失败次数达上限而被搁置的数量。
+    """
+    conn = get_db_connection()
+    try:
+        base = '''
+            FROM photos p
+            LEFT JOIN photo_ai a ON a.photo_id = p.id
+            LEFT JOIN ai_auto_attempts t ON t.photo_id = p.id
+            WHERE p.id IS NOT NULL
+                AND (p.missing = 0 OR p.missing IS NULL)
+        '''
+        eligible = conn.execute(
+            f'''SELECT COUNT(*) {base}
+                AND (a.photo_id IS NULL OR a.task_status = 'failed')
+                AND COALESCE(t.attempt_count, 0) < 3'''
+        ).fetchone()[0]
+        exhausted = conn.execute(
+            f'''SELECT COUNT(*) {base}
+                AND (a.photo_id IS NULL OR a.task_status = 'failed')
+                AND COALESCE(t.attempt_count, 0) >= 3'''
+        ).fetchone()[0]
+        in_progress = conn.execute(
+            "SELECT COUNT(*) FROM photo_ai WHERE task_status = 'analyzing'"
+        ).fetchone()[0]
+    finally:
+        conn.close()
+    return {'pending': int(eligible), 'exhausted': int(exhausted), 'analyzing': int(in_progress)}
+
+
 def process_auto_analysis(limit: int = 3) -> Dict[str, Any]:
     settings = automation_settings()
     if not settings['auto_analyze']:

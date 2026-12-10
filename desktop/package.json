@@ -47,6 +47,7 @@
           "auth.py",
           "extensions.py",
           "requirements.txt",
+          "pyproject.toml",
           "routes/**/*",
           "services/**/*",
           "templates/**/*",

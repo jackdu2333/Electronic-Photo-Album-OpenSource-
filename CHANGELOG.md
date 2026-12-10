@@ -14,6 +14,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - 🚀 **部署打包脚本** `tools/build_deploy_package.sh`：先构建 React 前端、校验产物，再打出含 `static/frame/` 的交付包（排除照片/数据库/密钥），根治 `git archive` 漏掉前端产物导致首页 503 的问题
 - 🩺 **健康检查新增前端产物项**：`/health` 增加 `frontend_assets` 检查，产物缺失时降级 unhealthy，部署后可凭此发现 503 隐患
 - 🎚️ **幻灯片时长可配置生效**：`SLIDE_DURATION_SECONDS` 经母版 `data-slide-duration-ms` 下发，主屏与推荐单图轮播据此取值（序列主题 8 秒电影节奏保持独立）
+- ⚡ **前端按需加载**：24 套主题样式各自成独立 chunk、按当前主题加载，五类视图按 mode 懒加载；展示页首屏 JS 由 367KB 降至约 265KB（未压缩），单个主题只承担自己那一份样式
+- 🧪 **CI 端到端验收**：`python-ci` 新增 `e2e` job，复用前端构建产物起真实服务并运行 `e2e_frame_contracts` 与 `e2e_deploy_regression`，JSON 报告作为工件上传
+- 🖼️ **缩略图缓存治理**：请求宽度归一到 160/320/480/960 四档（取最近档位），缓存键不再随任意 `w` 参数膨胀；新增 `tools/cleanup_thumbs.py` 清理 30 天未访问的缩略图（默认只出清单，`--apply` 才删除）
+- 📈 **健康检查运行观测项**：`/health` 新增 `thumb_cache`（缓存文件数与体积）和 `ai_queue`（待分析 / 分析中 / 重试达上限的数量），取不到不影响整体健康判定
 
 ### Changed
 
@@ -21,6 +25,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - 📉 **v2 全表列表接口收口**：`/api/all_photos`、`/api/images` 默认最多返回 500 条（`?limit=` 可调，上限 5000），并打 `Deprecation` 头提示迁移到 `/api/photos`、`/api/gallery`
 - 🏷️ **版本号单源**：`/health` 与登录页版本号统一取自 `pyproject.toml`（经 `services/theme_catalog.app_version()`），消除多处硬编码漂移
 - 🤖 **AI 自动分析单一执行器**：保留应用内后台线程为唯一执行器，退役 `deploy/systemd` 的重复 timer
+- 🌤️ **天气接口进程内缓存**：`/api/weather-config` 10 分钟 TTL，多设备同时唤醒只出网一次；出网失败时返回上次成功的值并标记 `stale`，短时失联不再显示「暂无数据」
+- 📚 **主题清单缓存**：`load_catalog()` 以文件修改时间为键缓存，免去每次请求的读盘解析，`themes.json` 改动后自动失效
+- 📄 **序列主题分页**：sequence 主题改走 `/api/gallery`（每页 48 张，临近末尾预取下一页），不再把整册元数据一次拉进浏览器
+- 🚦 **发版改为标签触发**：`release.yml` 只在推送 `v*` 标签时发版，不再每次 push 到 main 都发 prerelease；合并并移除重复的 `build.yml`
+- 🧩 **测试解耦 import 副作用**：`conftest` 与上传测试改用应用工厂 `create_app()` 显式建实例、每个用例独立的临时目录，移除 `importlib.reload`，单用例可独立运行且无顺序依赖
+- 🔐 **HTTPS 下会话 Cookie 可加 Secure 标记**：新增 `SESSION_COOKIE_SECURE` 配置（默认关闭，纯内网 HTTP 下开启会导致无法登录）；站点启用 HTTPS 后设为 `true`
+- 📱 **安卓 WebView 关闭文件访问**：应用只加载远程服务器页面、不使用 `file://`，`allowFileAccess` 显式关闭以缩小攻击面（照片上传走系统选择器的 `content://`，不受影响）
+- 📝 **安全文档补充部署边界**：`SECURITY.md` 写明"纯内网 HTTP 是明确取舍，公网或不受信网络必须经反向代理启用 HTTPS"，并说明当前没有多用户账户与静态加密
+- 🧾 **周年判定口径对照测试**：对真实 SQL 表达式与 Python 实现做约 2500 组日期 × 8 个时刻的逐日比对，锁定两套实现的判定一致；窗口随当日时刻后移一天的既有行为与两种畸形日期的已知差异一并记录
 
 ### Fixed
 
@@ -28,10 +41,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - 🛡️ **留言长度上限**：`/api/send` 校验留言为文本且不超过 500 字，防止超大写入撑爆数据库与前端渲染
 - 🔁 **rescan 并发互斥**：全量扫描加进程内锁 + 跨进程 flock，API 触发时若已有扫描进行返回 409，启动扫描始终执行
 - 📤 **上传部分成功语义**：批量上传逐张处理，单张失败不再中断整批，返回 `files` + `failed` 明细，全部失败才 400
+- 📁 **上传前确保目录存在**：落盘前创建 `UPLOAD_FOLDER`，目录缺失（新部署、数据目录被清理）时不再静默保存失败
+- 🔍 **E2E 工具可在无 venv / 无 .env 环境运行**：子进程改用当前解释器，工具自身补齐进程内导入所需的环境变量；修复契约 E2E 异常中断时被误判为通过的问题
 
 ### Removed
 
 - 🧹 **废弃无效配置**：移除 `INDEX_REBUILD_INTERVAL_SECONDS`、`ENABLE_BACKGROUND_INDEX_REBUILD`（v3 增量入库后后台重建器不再启用）
+- 🧹 **仓库瘦身**（跟踪文件 857 → 174，体积 24.8MB → 6.0MB）：移除根目录 7 份历史评审与 `v3.0 版本升级实施部署文档/`（与 `docs/reviews`、`docs/history` 下的副本逐字节一致）；移除 `deploy/releases/` 三份仓库快照的源码部分（内容均可在 git 历史中找回），其中未入库的线上前端构建产物另存于仓库外备份
+- 📦 **依赖锁文件只含运行时依赖**：`requirements.lock` 剔除 black、ruff、pytest、coverage 及其专属依赖（27 → 14 个包），Docker 与离线交付不再安装开发工具；版本号沿用此前冻结结果
 - 🗑️ **旧 Jinja2 引擎资产退役**（78 文件 / 约 2.3 万行）：删除 25 份旧主题模板（保留 React 母版 `frame_app.html`）、`static/script.js`、`style.css`、`tv-remote.js`、`weather-widget.js`、`login-preview/`；前端死代码链 `RuntimeTheme`/`runtime/start`/`recommend`/`sequence`/`curation`/`behaviors/inline`、19 份 markup HTML 快照与 `externals.json`/`body-attrs.json`；死服务 `services/photo_index.py` 与一次性迁移工具 `extract_theme_markup.py`。退役前经 `e2e_legacy_compare` 基线验收（47/48，唯一 False 为既有 phone style1 响应式检测超时），删除后复验无回归
 
 ---

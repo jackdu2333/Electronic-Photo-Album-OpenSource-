@@ -463,6 +463,150 @@ class TestTodayMemory:
         assert '往年今天' in reasons_seen or '这个季节的回忆' in reasons_seen
 
 
+class TestAnniversaryEquivalence:
+    """周年判定两套实现的口径对照。
+
+    选照片用 SQL 版 anniversary_factor_sql，生成推荐理由用 Python 版 _is_anniversary。
+    两者必须对同一个日期给出相同结论，否则会出现"按周年选中却不显示往年今天"。
+    这里对真实 SQL 表达式与 Python 实现逐日比对，锁住口径。
+    """
+
+    @pytest.fixture
+    def db(self):
+        from services.database import init_database, set_db_file
+
+        temp_db = tempfile.NamedTemporaryFile(delete=False, suffix='.db')
+        temp_db.close()
+        set_db_file(temp_db.name)
+        init_database(temp_db.name)
+        yield temp_db.name
+        os.unlink(temp_db.name)
+
+    def _sql_verdicts(self, dates, today):
+        """对一批日期直接执行真实的 SQL 周年表达式，返回 {date: 是否加权}。"""
+        from services.database import get_db_connection
+        from services.recommendation import RecommendationService
+
+        factor_sql, factor_params = RecommendationService.anniversary_factor_sql(today)
+        conn = get_db_connection(timeout=10)
+        try:
+            conn.executemany(
+                'INSERT OR REPLACE INTO anniversary_probe (date) VALUES (?)',
+                [(d,) for d in dates],
+            )
+            rows = conn.execute(
+                f'SELECT date, ({factor_sql}) = 3.0 FROM anniversary_probe', factor_params
+            ).fetchall()
+        finally:
+            conn.close()
+        return {date: bool(boosted) for date, boosted in rows}
+
+    def test_sql_matches_python_across_dates(self, db):
+        """SQL 与 Python 版对固定边界日期 + 随机日期的判定完全一致。"""
+        import random
+
+        from services.database import get_db_connection
+        from services.recommendation import RecommendationService
+
+        conn = get_db_connection(timeout=10)
+        conn.execute('CREATE TABLE anniversary_probe (date TEXT)')
+        conn.commit()
+        conn.close()
+
+        # 正常流程（EXIF、文件名解析）产出的日期均为补零的 YYYY-MM-DD，这里只比对这类合法日期
+        fixed = [
+            '2023-02-28', '2023-03-01', '2024-02-29', '2023-12-31', '2024-01-01',
+            '2024-01-02', '2024-01-03', '2024-01-04', '2024-01-05', '2024-01-06',
+            '2023-12-30', '2023-12-29', '2023-12-28', '2023-12-27',
+            '2024-06-30', '2024-07-01', '2024-12-31', '2025-01-01',
+        ]
+        rng = random.Random(20261210)
+        for _ in range(300):
+            year = rng.randint(1990, 2025)
+            month = rng.randint(1, 12)
+            day = rng.randint(1, 28)
+            fixed.append(f'{year}-{month:02d}-{day:02d}')
+        dates = fixed
+
+        checked = 0
+        for today in (
+            datetime(2024, 1, 1, 0, 0, 0),
+            datetime(2024, 1, 1, 9, 30, 15),
+            datetime(2024, 1, 4, 23, 59, 59),
+            datetime(2024, 2, 28, 12, 0, 0),
+            datetime(2024, 2, 29, 15, 45, 30),
+            datetime(2023, 2, 28, 18, 20, 5),
+            datetime(2023, 12, 31, 21, 10, 0),
+            datetime(2024, 7, 15, 3, 5, 9),
+        ):
+            sql_verdicts = self._sql_verdicts(dates, today)
+            checked += len(dates)
+            mismatches = [
+                (date, sql_verdicts[date], RecommendationService._is_anniversary(date, today))
+                for date in dates
+                if sql_verdicts[date] != RecommendationService._is_anniversary(date, today)
+            ]
+            assert not mismatches, f'today={today} 口径不一致: {mismatches[:6]}'
+        assert checked >= 2500, checked
+
+    def test_malformed_dates_are_known_divergence_and_not_boosted_by_sql(self, db):
+        """畸形日期是两套实现的已知差异：SQL 版一律不加权（更安全的一侧）。
+
+        正常流程不会产生这类日期（EXIF 与文件名解析均为补零格式），仅在手工改库时出现。
+        Python 版对其中两种的判断与 SQL 不同，这里如实记录现状：
+        - 非补零写法 '2024-2-29'：SQL 不加权，Python 加权（strptime 接受该格式）
+        - 不存在的日期 '2023-02-29'（今年为闰年时）：SQL 加权，Python 不加权
+        """
+        from services.database import get_db_connection
+        from services.recommendation import RecommendationService
+
+        conn = get_db_connection(timeout=10)
+        conn.execute('CREATE TABLE anniversary_probe (date TEXT)')
+        conn.commit()
+        conn.close()
+
+        bad = [None, '', 'not-a-date', '2024-13-01', '2024-00-10', '2024-02-30']
+        verdicts = self._sql_verdicts(bad, datetime(2024, 2, 29, 10, 0, 0))
+        assert not any(verdicts.values()), verdicts
+
+        # 如实记录两处已知差异，口径调整时这里会第一时间暴露
+        non_padded = '2024-2-29'
+        assert self._sql_verdicts([non_padded], datetime(2024, 2, 28, 12, 0, 0))[non_padded] is False
+        assert RecommendationService._is_anniversary(non_padded, datetime(2024, 2, 28, 12, 0, 0)) is True
+        impossible = '2023-02-29'
+        assert self._sql_verdicts([impossible], datetime(2024, 2, 29, 10, 0, 0))[impossible] is True
+        assert RecommendationService._is_anniversary(impossible, datetime(2024, 2, 29, 10, 0, 0)) is False
+
+    def test_anniversary_window_is_symmetric_and_inclusive(self, db):
+        """窗口恰好覆盖 2N+1 个日期且包含今天；两套实现的范围一致。
+
+        窗口以"月日换到今年零点"与"带时刻的现在"相减，再对负数向下取整，
+        因此白天运行时范围会整体后移一天（午夜为 [-N, +N]，8 点后为 [-N+1, +N+1]）。
+        这是两套实现共有的既有口径，这里按实际行为断言。
+        """
+        from services.database import get_db_connection
+        from services.recommendation import ANNIVERSARY_WINDOW_DAYS, RecommendationService
+
+        conn = get_db_connection(timeout=10)
+        conn.execute('CREATE TABLE anniversary_probe (date TEXT)')
+        conn.commit()
+        conn.close()
+
+        span = 2 * ANNIVERSARY_WINDOW_DAYS + 2
+        for hour, minute, expected in (
+            (0, 0, list(range(15 - ANNIVERSARY_WINDOW_DAYS, 15 + ANNIVERSARY_WINDOW_DAYS + 1))),
+            (8, 0, list(range(15 - ANNIVERSARY_WINDOW_DAYS + 1, 15 + ANNIVERSARY_WINDOW_DAYS + 2))),
+            (23, 59, list(range(15 - ANNIVERSARY_WINDOW_DAYS + 1, 15 + ANNIVERSARY_WINDOW_DAYS + 2))),
+        ):
+            today = datetime(2026, 6, 15, hour, minute, 0)
+            dates = [f'2020-06-{day:02d}' for day in range(15 - span, 15 + span + 1)]
+            verdicts = self._sql_verdicts(dates, today)
+            boosted = sorted(int(d[-2:]) for d, hit in verdicts.items() if hit)
+            assert boosted == expected, f'today={today.time()} boosted={boosted} expected={expected}'
+            python_days = sorted(int(d[-2:]) for d in dates if RecommendationService._is_anniversary(d, today))
+            assert python_days == boosted, (python_days, boosted)
+
+
 class TestStoryContinuity:
     """小故事频道测试"""
 

@@ -6,6 +6,7 @@ import logging
 import os
 import shutil
 from datetime import datetime
+from pathlib import Path
 
 from flask import Blueprint, current_app, jsonify
 
@@ -92,6 +93,29 @@ def health_check():
         health['status'] = 'unhealthy'
         health['checks']['frontend_assets'] = f'error: {str(e)}'
         logger.error(f'Health check frontend assets error: {e}')
+
+    # ── 5. 运行观测信息 ─────────────────────────────────────────
+    # 以下为观测项，取不到只记录、不影响整体健康判定。
+    try:
+        cache_dir = Path(current_app.root_path) / 'cache' / 'thumbs'
+        if cache_dir.is_dir():
+            files = [p for p in cache_dir.iterdir() if p.is_file()]
+            total = sum(p.stat().st_size for p in files)
+            health['checks']['thumb_cache'] = f'{len(files)} files, {total / 1048576:.1f} MB'
+        else:
+            health['checks']['thumb_cache'] = 'empty'
+    except Exception as e:
+        health['checks']['thumb_cache'] = f'error: {str(e)}'
+
+    try:
+        from services.ai_service import auto_analysis_queue_depth
+        queue = auto_analysis_queue_depth()
+        health['checks']['ai_queue'] = (
+            f"pending={queue['pending']}, analyzing={queue['analyzing']}, "
+            f"exhausted={queue['exhausted']}"
+        )
+    except Exception as e:
+        health['checks']['ai_queue'] = f'error: {str(e)}'
 
     status_code = 503 if health['status'] == 'unhealthy' else 200
     return jsonify(health), status_code

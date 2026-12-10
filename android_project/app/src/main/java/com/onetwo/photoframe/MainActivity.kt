@@ -91,8 +91,9 @@ class MainActivity : AppCompatActivity() {
             loadWithOverviewMode = true
             cacheMode = WebSettings.LOAD_DEFAULT
             mediaPlaybackRequiresUserGesture = false // Allow auto-play video/audio
-            allowContentAccess = true
-            allowFileAccess = true
+            allowContentAccess = true // 照片上传经系统选择器返回 content:// 地址，需要此项
+            // 只加载远程服务器页面，不使用 file://；minSdk 24 上此项默认开启，显式关闭以缩小攻击面
+            allowFileAccess = false
         }
 
         val cookieManager = CookieManager.getInstance()

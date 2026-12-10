@@ -72,6 +72,10 @@ class Config:
         self.WEATHER_LAT = self._get_float('WEATHER_LAT', 31.3041, min_val=-90.0, max_val=90.0)
         self.WEATHER_LON = self._get_float('WEATHER_LON', 120.5954, min_val=-180.0, max_val=180.0)
         self.WEATHER_ENABLED = self._get_bool('WEATHER_ENABLED', True)
+
+        # 会话 Cookie 仅经 HTTPS 发送。站点已启用 HTTPS（经反向代理）后设为 true；
+        # 纯内网 HTTP 部署保持 false，否则浏览器丢弃 Cookie 导致无法登录。
+        self.SESSION_COOKIE_SECURE = self._get_bool('SESSION_COOKIE_SECURE', False)
         self.AI_TIMEZONE = os.environ.get('AI_TIMEZONE', 'Asia/Shanghai').strip() or 'Asia/Shanghai'
 
         # 标签权重配置

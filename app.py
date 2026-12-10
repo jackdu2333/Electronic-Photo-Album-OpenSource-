@@ -86,9 +86,10 @@ def create_app(config_obj=None):
     app.config['WTF_CSRF_SSL_STRICT'] = not config.DEBUG
     app.config['PERMANENT_SESSION_LIFETIME'] = timedelta(days=30)
     # 会话 Cookie 显式加固：HttpOnly 防 XSS 窃取，SameSite=Lax 防 CSRF。
-    # SECURE 仅在 HTTPS 就绪后开启（生产经 Nginx 反代 HTTP，提前开启会丢会话）。
+    # SECURE 由 SESSION_COOKIE_SECURE 控制，默认关闭：纯内网 HTTP 下开启会导致无法登录。
     app.config['SESSION_COOKIE_HTTPONLY'] = True
     app.config['SESSION_COOKIE_SAMESITE'] = 'Lax'
+    app.config['SESSION_COOKIE_SECURE'] = config.SESSION_COOKIE_SECURE
 
     # --- 日志配置 ---
     setup_logging(app)
