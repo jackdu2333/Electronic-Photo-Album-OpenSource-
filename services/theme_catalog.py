@@ -43,11 +43,25 @@ def app_version() -> str:
     return _APP_VERSION
 
 
+# 清单缓存：以「路径 + 修改时间」为键。themes.json 改动后下一次调用自动失效，
+# 既省掉每次请求的读盘解析，又不需要重启进程。
+_catalog_cache: dict[str, Any] = {"key": None, "catalog": None}
+
+
 def load_catalog() -> dict[str, Any]:
-    """读取并返回 shared/themes.json 清单。"""
+    """读取并返回 shared/themes.json 清单（带 mtime 缓存）。
+
+    返回的是共享对象，调用方只读不写。
+    """
     catalog_path = Path(current_app.root_path) / "shared" / "themes.json"
+    key = (str(catalog_path), catalog_path.stat().st_mtime_ns)
+    if _catalog_cache["key"] == key and _catalog_cache["catalog"] is not None:
+        return _catalog_cache["catalog"]
     with open(catalog_path, "r", encoding="utf-8") as f:
-        return json.load(f)
+        catalog = json.load(f)
+    _catalog_cache["key"] = key
+    _catalog_cache["catalog"] = catalog
+    return catalog
 
 
 def theme_by_id(theme_id: str | None) -> dict[str, Any] | None:

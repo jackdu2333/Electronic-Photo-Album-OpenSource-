@@ -6,6 +6,7 @@ import json
 import logging
 import os
 import ssl
+import time
 import urllib.request
 from datetime import datetime
 
@@ -20,6 +21,35 @@ from services.theme_catalog import public_groups, public_themes, theme_by_id, va
 logger = logging.getLogger(__name__)
 
 api_bp = Blueprint('api', __name__, url_prefix='/api')
+
+# 天气进程内缓存：多台设备同时唤醒时只出网一次，不让每台都占着线程等 Open-Meteo。
+# TTL 内直接返回缓存；出网失败时保留上一次成功的值并标记 stale，短时失联不显示"暂无数据"。
+WEATHER_TTL_SECONDS = 600
+_weather_cache: dict = {"fetched_at": 0.0, "payload": None}
+_weather_fetch_count = 0
+
+
+def reset_weather_cache():
+    """清空天气缓存与出网计数（测试与运维手动刷新用）。"""
+    global _weather_fetch_count
+    _weather_cache["fetched_at"] = 0.0
+    _weather_cache["payload"] = None
+    _weather_fetch_count = 0
+
+
+def weather_fetch_count() -> int:
+    """进程启动以来的天气出网次数。"""
+    return _weather_fetch_count
+
+
+def _fetch_weather() -> dict:
+    """访问 Open-Meteo 取当前天气，返回 {'current': {...}}。"""
+    url = f'https://api.open-meteo.com/v1/forecast?latitude={config.WEATHER_LAT}&longitude={config.WEATHER_LON}&current=temperature_2m,weather_code&timezone=auto'
+    # 始终使用系统默认证书链进行 SSL 验证（与 _fetch_json 保持一致）
+    ssl_context = ssl.create_default_context()
+    with urllib.request.urlopen(url, timeout=5, context=ssl_context) as response:
+        data = json.loads(response.read().decode())
+    return {'current': data.get('current', {})}
 
 
 def get_photo_index():
@@ -318,28 +348,30 @@ def weather_config():
     返回天气配置和当前天气数据
 
     Returns:
-        JSON: {enabled: bool, current?: dict, error?: str}
+        JSON: {enabled: bool, current?: dict, error?: str, stale?: bool}
     """
     if not config.WEATHER_ENABLED:
         return jsonify({'enabled': False})
 
-    try:
-        # 调用 Open-Meteo API 获取天气
-        url = f'https://api.open-meteo.com/v1/forecast?latitude={config.WEATHER_LAT}&longitude={config.WEATHER_LON}&current=temperature_2m,weather_code&timezone=auto'
-        # 始终使用系统默认证书链进行 SSL 验证（与 _fetch_json 保持一致）
-        ssl_context = ssl.create_default_context()
-        with urllib.request.urlopen(url, timeout=5, context=ssl_context) as response:
-            data = json.loads(response.read().decode())
+    global _weather_fetch_count
+    now = time.time()
+    cached = _weather_cache["payload"]
+    if cached is not None and now - _weather_cache["fetched_at"] < WEATHER_TTL_SECONDS:
+        return jsonify({'enabled': True, **cached})
 
-        result = {
-            'enabled': True,
-            'current': data.get('current', {})
-        }
-        resp = jsonify(result)
+    try:
+        _weather_fetch_count += 1
+        fresh = _fetch_weather()
+        _weather_cache["fetched_at"] = now
+        _weather_cache["payload"] = fresh
+        resp = jsonify({'enabled': True, **fresh})
         resp.headers['Cache-Control'] = 'no-store'
         return resp
     except Exception as e:
         logger.error(f'Weather API error: {e}')
+        # 出网失败：有上次成功的值就降级返回（stale 标记供前端识别），没有才报错
+        if cached is not None:
+            return jsonify({'enabled': True, **cached, 'stale': True})
         return jsonify({'enabled': True, 'error': '天气服务暂时不可用'})
 
 

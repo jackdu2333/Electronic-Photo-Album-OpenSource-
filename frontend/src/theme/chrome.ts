@@ -1,5 +1,5 @@
-import { useLayoutEffect } from 'react'
-import { themeFonts, themeMarkup } from '../assets'
+import { useEffect, useLayoutEffect, useState } from 'react'
+import { loadThemeCss, themeFonts } from '../assets'
 import type { ThemeEntry } from '../catalog'
 import type { PhotoRecord } from '../runtime/shared'
 
@@ -11,20 +11,47 @@ export interface FrameProfile {
 }
 
 let pendingPhoto: PhotoRecord | null = null
+// 已就绪的主题样式：切回用过的主题时同步命中，不出现二次空白
+const cssReady = new Map<string, string>()
 
 export function publishPhotoMeta(photo: PhotoRecord | null) {
   pendingPhoto = photo
   if (photo) window.__applyUnifiedPhotoMeta?.(photo)
 }
 
+// 视图挂载后才显示容器：保证"主题样式已注入 + 视图已渲染"两个条件同时满足
+export function markFrameReady() {
+  document.getElementById('frame-root')?.setAttribute('data-ready', '1')
+}
+
 export function useThemeChrome(theme: ThemeEntry, profile: FrameProfile) {
   const markupId = theme.markup || theme.id
-  const css = themeMarkup(markupId).css
+  // 主题 CSS 独立 chunk，异步取；取到之前 #frame-root 保持隐藏（母版内联样式），
+  // 避免视图先于样式渲染出现裸布局。
+  const [css, setCss] = useState(() => cssReady.get(markupId) || '')
+  useEffect(() => {
+    let alive = true
+    if (!css) {
+      void loadThemeCss(markupId).then((text) => {
+        cssReady.set(markupId, text)
+        if (alive) setCss(text)
+      }).catch(() => {
+        // 单个主题样式缺失不阻断展示：以空样式继续，视图自身的内联构图仍可显示
+        if (alive) setCss(' ')
+      })
+    }
+    return () => {
+      alive = false
+    }
+  }, [css, markupId])
   useLayoutEffect(() => {
+    if (!css) return
     const mount = document.getElementById('frame-root')
     if (mount) {
+      // 切主题时先撤下就绪标记隐藏旧内容，待新视图挂载后由 markFrameReady 重新显示
       mount.hidden = false
       mount.style.display = 'contents'
+      mount.removeAttribute('data-ready')
     }
     document.documentElement.lang = 'zh-CN'
     document.documentElement.setAttribute('data-theme', theme.id)
@@ -71,4 +98,6 @@ export function useThemeChrome(theme: ThemeEntry, profile: FrameProfile) {
       window.removeEventListener('resize', onResize)
     }
   }, [css, markupId, profile.homeStyle, theme.id, theme.mode])
+  // 样式是否已注入。视图侧据此决定何时显示容器（样式就绪 + 视图挂载）。
+  return css !== ''
 }

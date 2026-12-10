@@ -22,6 +22,7 @@ from flask import Blueprint, abort, current_app, jsonify, request, send_file
 from auth import auth
 from services.ai_service import AIError, approved_captions, final_content, save_final_content
 from services.photo_service import PhotoService
+from services.thumb_cache import normalize_thumb_width, touch_thumb
 
 logger = logging.getLogger(__name__)
 
@@ -107,7 +108,8 @@ def get_photo_thumb(photo_id):
         abort(404)
 
     width = request.args.get('w', 480, type=int) or 480
-    width = max(160, min(width, 960))
+    # 宽度归一到固定档位：缓存键空间从"任意整数"收敛为 4 个，避免无限膨胀
+    width = normalize_thumb_width(width)
     cache_dir = Path(current_app.root_path) / 'cache' / 'thumbs'
     cache_dir.mkdir(parents=True, exist_ok=True)
     target = cache_dir / f'{photo_id}_{width}.jpg'
@@ -122,6 +124,9 @@ def get_photo_thumb(photo_id):
         except Exception as exc:
             logger.warning('thumb failed for %s: %s', photo_id, exc)
             return send_file(source, max_age=3600)
+    else:
+        # 记录"最近用过"，供过期清理判断
+        touch_thumb(target)
 
     return send_file(target, mimetype='image/jpeg', max_age=86400)
 

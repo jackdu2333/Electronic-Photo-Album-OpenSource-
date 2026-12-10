@@ -97,12 +97,45 @@ export function useSequenceModel(themeId: string): SequenceModel {
   const [iconText, setIconText] = useState('')
   const [descText, setDescText] = useState('天气已关闭')
 
+  // 分页窗口：每页 48 张，播到剩 8 张时预取下一页；整册元数据不再一次进浏览器
+  const hasMoreRef = useRef(true)
+  const offsetRef = useRef(0)
+  const fetchingRef = useRef(false)
+  const exhaustedRef = useRef(false)
+
+  const fetchPage = async () => {
+    if (fetchingRef.current || exhaustedRef.current) return []
+    fetchingRef.current = true
+    try {
+      const page = await fetchJson<{ items: PhotoRecord[]; total: number }>('/api/gallery?limit=48&offset=' + offsetRef.current)
+      offsetRef.current += page.items.length
+      // 记录整册总数；不足一页说明已是末页，之后环形播放已加载的部分
+      setCount(page.total)
+      if (page.items.length < 48) {
+        exhaustedRef.current = true
+        hasMoreRef.current = false
+      }
+      return page.items
+    } finally {
+      fetchingRef.current = false
+    }
+  }
+
+  const appendPhotos = (items: PhotoRecord[]) => {
+    if (!items.length) return
+    photosRef.current = [...photosRef.current, ...items]
+  }
+
   const show = (index: number) => {
     const photos = photosRef.current
     if (!photos.length) return
     const current = (index + photos.length) % photos.length
     indexRef.current = current
     const nextPhoto = photos[current]
+    // 播到窗口剩 8 张时预取下一页；取不到更多时回到第一张循环
+    if (current >= photos.length - 8 && hasMoreRef.current) {
+      void fetchPage().then(appendPhotos).catch(() => undefined)
+    }
     publishPhotoMeta(nextPhoto)
     setPhoto(nextPhoto)
     setLoaded(false)
@@ -153,6 +186,11 @@ export function useSequenceModel(themeId: string): SequenceModel {
 
   useEffect(() => {
     let alive = true
+    void fetchPage().then((items) => {
+      if (!alive || !items.length) return
+      appendPhotos(items)
+      show(0)
+    }).catch(() => undefined)
     const loadMemo = async () => {
       const list = await fetchJson<Array<{ content?: string; sender?: string }>>('/api/messages?limit=10')
       const latest = list[list.length - 1]
@@ -183,12 +221,6 @@ export function useSequenceModel(themeId: string): SequenceModel {
         setDescText('暂无数据')
       }
     }
-    void fetchJson<PhotoRecord[]>('/api/photos').then((data) => {
-      if (!alive || !Array.isArray(data) || data.length === 0) return
-      photosRef.current = data
-      setCount(data.length)
-      show(0)
-    }).catch(() => undefined)
     if (themeId === 'style20' || themeId === 'style21') {
       void loadMemo().catch(() => undefined)
     }
