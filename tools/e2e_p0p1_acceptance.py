@@ -21,7 +21,8 @@ import requests
 from PIL import Image
 
 REPO = Path(__file__).resolve().parents[1]
-VENV_PYTHON = REPO / "venv" / "bin" / "python"
+# 用当前解释器起子进程：本机在 venv 里跑即指向 venv，CI 里指向已装依赖的系统 Python
+VENV_PYTHON = Path(sys.executable)
 ARTIFACT = REPO / "output" / "e2e" / "p0p1-acceptance.json"
 USERNAME = "e2e-admin"
 PASSWORD = "E2ePass123!long-enough"

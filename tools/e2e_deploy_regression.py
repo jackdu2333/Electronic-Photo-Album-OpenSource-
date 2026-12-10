@@ -16,6 +16,7 @@ import os
 import re
 import socket
 import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -26,7 +27,8 @@ import requests
 from PIL import Image
 
 REPO = Path(__file__).resolve().parents[1]
-PYTHON = REPO / 'venv' / 'bin' / 'python'
+# 用当前解释器起子进程：本机在 venv 里跑即指向 venv，CI 里指向已装依赖的系统 Python
+PYTHON = Path(sys.executable)
 OUT = REPO / 'output' / 'e2e' / 'deploy-regression'
 USER = 'e2e-admin'
 PASSWORD = 'E2ePass123!long-enough'

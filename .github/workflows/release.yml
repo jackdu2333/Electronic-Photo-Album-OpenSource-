@@ -1,8 +1,11 @@
 name: Build & Release
 
+# 只在推送 v* 标签时发版（如 v3.2.0），不再每次 push 到 main 都发 prerelease。
+# 日常提交的验证由 python-ci.yml 负责；需要时可在 Actions 页面手动触发。
 on:
   push:
-    branches: [main]
+    tags: ["v*"]
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -125,9 +128,10 @@ jobs:
       - name: Create Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: latest-${{ github.sha }}
-          name: "Latest Build - ${{ github.sha }}"
-          prerelease: true
+          # 标签触发的正式发版用标签名；手动触发没有标签时退回 latest-<sha> 预发布
+          tag_name: ${{ github.ref_name }}
+          name: ${{ startsWith(github.ref, 'refs/tags/') && format('Release {0}', github.ref_name) || format('Manual Build - {0}', github.sha) }}
+          prerelease: ${{ !startsWith(github.ref, 'refs/tags/') }}
           files: release-assets/*
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

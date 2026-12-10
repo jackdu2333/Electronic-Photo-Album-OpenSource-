@@ -52,3 +52,53 @@ jobs:
         run: |
           npm ci
           npm run build
+
+      # 构建产物不进 git，E2E job 复用它起真实服务
+      - name: Upload frontend build
+        uses: actions/upload-artifact@v4
+        with:
+          name: frontend-build
+          path: static/frame
+          retention-days: 1
+
+  # 端到端验收：起真实服务，在浏览器里验证主题渲染、分页、部署契约。
+  # 只用 E2E 作为验收机制，工件（JSON 报告）随运行保留供排查。
+  e2e:
+    needs: frame-web
+    runs-on: ubuntu-latest
+    env:
+      SECRET_KEY: ci-only-secret-key-32chars-minimum
+      ADMIN_USERS: ci-admin:CiPass123!long-enough
+      FLASK_DEBUG: "false"
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt requests playwright
+
+      # runner 自带 Google Chrome；E2E 工具用 channel="chrome"，无需下载浏览器
+      - name: Download frontend build
+        uses: actions/download-artifact@v4
+        with:
+          name: frontend-build
+          path: static/frame
+
+      - name: Run E2E suites
+        run: |
+          python tools/e2e_frame_contracts.py
+          python tools/e2e_deploy_regression.py
+
+      - name: Upload E2E reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-reports
+          path: output/e2e
+          if-no-files-found: warn

@@ -18,7 +18,8 @@ import requests
 from playwright.sync_api import sync_playwright
 
 REPO = Path(__file__).resolve().parents[1]
-VENV_PYTHON = REPO / "venv" / "bin" / "python"
+# 用当前解释器起子进程：本机在 venv 里跑即指向 venv，CI 里指向已装依赖的系统 Python
+VENV_PYTHON = Path(sys.executable)
 ARTIFACT = REPO / "output" / "e2e" / "frame-contracts.json"
 USERNAME = "e2e-admin"
 PASSWORD = "E2ePass123!long-enough"
@@ -78,6 +79,16 @@ def main() -> int:
     port = free_port()
     base = f"http://127.0.0.1:{port}"
     env = os.environ.copy()
+    # 本工具在进程内也会 import 项目模块（推荐引擎），配置对象在 import 时读取环境变量。
+    # CI 等没有 .env 的环境里必须先备好，否则导入即失败。
+    tool_env = {
+        "SECRET_KEY": "e2e-only-secret-key-32chars-minimum",
+        "ADMIN_USERS": f"{USERNAME}:{PASSWORD}",
+        "FLASK_DEBUG": "false",
+    }
+    for key, value in tool_env.items():
+        env.setdefault(key, value)
+        os.environ.setdefault(key, value)
     env.update({
         "SECRET_KEY": "e2e-only-secret-key-32chars-minimum",
         "ADMIN_USERS": f"{USERNAME}:{PASSWORD}",
@@ -119,7 +130,8 @@ def main() -> int:
             "ok": "Background photo index rebuilder started" not in log_text,
             "detail": "legacy background rebuilder absent" if "Background photo index rebuilder started" not in log_text else "legacy rebuilder still started",
         })
-        report["ok"] = all(item["ok"] for item in report["checks"])
+        # 异常中断时 checks 可能为空：all([]) 为 True，会把崩溃的运行误判为通过
+        report["ok"] = bool(report["checks"]) and all(item["ok"] for item in report["checks"])
         ARTIFACT.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
     print(ARTIFACT)
     print("PASS" if report["ok"] else "FAIL")
