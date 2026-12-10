@@ -13,8 +13,12 @@
     {% endfor %}
 </head>
 <body{% for key, value in body_attrs.items() %} {{ key }}="{{ value }}"{% endfor %}>
-    {# 主题 CSS 异步到达前不渲染容器，避免视图先于样式出现裸布局；chrome.ts 注入样式后打上 data-ready #}
-    <style>#frame-root:not([data-ready]) { display: none; }</style>
+    {# 就绪前隐藏容器，避免视图先于样式出现裸布局；chrome.ts 注入样式后打上 data-ready。
+       显示方式只由这里控制（不写内联样式），否则内联 display 会盖过隐藏规则。 #}
+    <style>
+        #frame-root:not([data-ready]) { display: none; }
+        #frame-root[data-ready] { display: contents; }
+    </style>
     <div
         id="frame-root"
         data-theme="{{ theme.id }}"

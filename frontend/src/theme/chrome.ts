@@ -48,9 +48,10 @@ export function useThemeChrome(theme: ThemeEntry, profile: FrameProfile) {
     if (!css) return
     const mount = document.getElementById('frame-root')
     if (mount) {
-      // 切主题时先撤下就绪标记隐藏旧内容，待新视图挂载后由 markFrameReady 重新显示
+      // 切主题时先撤下就绪标记隐藏旧内容，待新视图挂载后由 markFrameReady 重新显示。
+      // 显示方式交给母版样式表（[data-ready] 规则），不写内联 display：
+      // 内联样式优先级更高，会让"未就绪即隐藏"的规则失效。
       mount.hidden = false
-      mount.style.display = 'contents'
       mount.removeAttribute('data-ready')
     }
     document.documentElement.lang = 'zh-CN'
