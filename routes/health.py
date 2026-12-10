@@ -23,7 +23,7 @@ health_bp = Blueprint('health', __name__)
 # 探活只需趋势，不需要精确到每次请求。
 _DIR_STATS_TTL_SECONDS = 30
 _dir_stats_lock = threading.Lock()
-# 按名字分别缓存：各目录独立计时，key 缺失即未缓存
+# 每个（目录类型, 目录路径）独立缓存与计时，key 缺失即未缓存
 _dir_stats_cache: dict = {}
 
 
@@ -46,8 +46,9 @@ def _cached_dir_stats(name: str, compute) -> dict:
 
 def _upload_dir_stats() -> dict:
     """上传目录的文件数与剩余空间，30 秒内复用上次结果。"""
+    upload_folder = current_app.config.get('UPLOAD_FOLDER', 'static/photos')
+
     def compute():
-        upload_folder = current_app.config.get('UPLOAD_FOLDER', 'static/photos')
         if not os.path.exists(upload_folder):
             raise FileNotFoundError(upload_folder)
         files = [f for f in os.listdir(upload_folder)
@@ -55,19 +56,21 @@ def _upload_dir_stats() -> dict:
         disk = shutil.disk_usage(upload_folder)
         return {"count": len(files), "free_bytes": disk.free}
 
-    return _cached_dir_stats('upload', compute)
+    # key 带上目录路径：同一进程内切换数据目录（如测试的不同 tmp_path）时不串缓存
+    return _cached_dir_stats(('upload', os.path.abspath(upload_folder)), compute)
 
 
 def _thumb_dir_stats() -> dict:
     """缩略图缓存的文件数与体积，30 秒内复用上次结果（目录不存在视为空）。"""
+    cache_dir = thumb_cache_dir(current_app.root_path)
+
     def compute():
-        cache_dir = thumb_cache_dir(current_app.root_path)
         if not cache_dir.is_dir():
             raise FileNotFoundError(cache_dir)
         thumbs = [p for p in cache_dir.iterdir() if p.is_file()]
         return {"count": len(thumbs), "bytes": sum(p.stat().st_size for p in thumbs)}
 
-    return _cached_dir_stats('thumbs', compute)
+    return _cached_dir_stats(('thumbs', str(cache_dir)), compute)
 
 
 @health_bp.route('/health')
