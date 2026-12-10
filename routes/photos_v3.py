@@ -15,6 +15,7 @@ v3.0 照片 API 路由
 """
 import logging
 import os
+import threading
 from pathlib import Path
 
 from flask import Blueprint, abort, current_app, jsonify, request, send_file
@@ -22,7 +23,7 @@ from flask import Blueprint, abort, current_app, jsonify, request, send_file
 from auth import auth
 from services.ai_service import AIError, approved_captions, final_content, save_final_content
 from services.photo_service import PhotoService
-from services.thumb_cache import normalize_thumb_width, touch_thumb
+from services.thumb_cache import normalize_thumb_width, thumb_cache_dir, touch_thumb
 
 logger = logging.getLogger(__name__)
 
@@ -110,18 +111,27 @@ def get_photo_thumb(photo_id):
     width = request.args.get('w', 480, type=int) or 480
     # 宽度归一到固定档位：缓存键空间从"任意整数"收敛为 4 个，避免无限膨胀
     width = normalize_thumb_width(width)
-    cache_dir = Path(current_app.root_path) / 'cache' / 'thumbs'
+    cache_dir = thumb_cache_dir(current_app.root_path)
     cache_dir.mkdir(parents=True, exist_ok=True)
     target = cache_dir / f'{photo_id}_{width}.jpg'
     source_mtime = os.path.getmtime(source)
     if not target.is_file() or target.stat().st_mtime < source_mtime:
+        # 先写同目录临时文件再原子替换：并发请求同一张未缓存缩略图时，
+        # 其他请求不会读到写了一半的损坏 JPEG
+        tmp_path = cache_dir / f'.{photo_id}_{width}.{os.getpid()}.{threading.get_ident()}.tmp'
         try:
             from PIL import Image, ImageOps
             with Image.open(source) as image:
                 image = ImageOps.exif_transpose(image)
                 image.thumbnail((width, width * 3))
-                image.convert('RGB').save(target, 'JPEG', quality=72, optimize=True)
+                image.convert('RGB').save(tmp_path, 'JPEG', quality=72, optimize=True)
+            os.replace(tmp_path, target)
         except Exception as exc:
+            # 不留半成品临时文件
+            try:
+                os.unlink(tmp_path)
+            except OSError:
+                pass
             logger.warning('thumb failed for %s: %s', photo_id, exc)
             return send_file(source, max_age=3600)
     else:

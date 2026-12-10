@@ -5,17 +5,69 @@
 import logging
 import os
 import shutil
+import threading
+import time
 from datetime import datetime
-from pathlib import Path
 
 from flask import Blueprint, current_app, jsonify
 
 from services.database import get_db_connection
 from services.photo_service import PhotoService
+from services.thumb_cache import thumb_cache_dir
 
 logger = logging.getLogger(__name__)
 
 health_bp = Blueprint('health', __name__)
+
+# 目录统计的缓存时长：/health 免鉴权，照片与缩略图上万后逐次全量遍历会带来可观磁盘 I/O。
+# 探活只需趋势，不需要精确到每次请求。
+_DIR_STATS_TTL_SECONDS = 30
+_dir_stats_lock = threading.Lock()
+# 按名字分别缓存：各目录独立计时，key 缺失即未缓存
+_dir_stats_cache: dict = {}
+
+
+def _safe_error(exc: Exception) -> str:
+    """对外只给异常类型，不带消息正文（可能含宿主机路径），详情进日志。"""
+    return f'error: {type(exc).__name__}'
+
+
+def _cached_dir_stats(name: str, compute) -> dict:
+    """目录统计的 30 秒缓存封装；compute 抛错时不缓存，下次请求重试。"""
+    with _dir_stats_lock:
+        entry = _dir_stats_cache.get(name)
+        if entry and time.time() - entry["at"] < _DIR_STATS_TTL_SECONDS:
+            return entry["value"]
+    value = compute()
+    with _dir_stats_lock:
+        _dir_stats_cache[name] = {"at": time.time(), "value": value}
+    return value
+
+
+def _upload_dir_stats() -> dict:
+    """上传目录的文件数与剩余空间，30 秒内复用上次结果。"""
+    def compute():
+        upload_folder = current_app.config.get('UPLOAD_FOLDER', 'static/photos')
+        if not os.path.exists(upload_folder):
+            raise FileNotFoundError(upload_folder)
+        files = [f for f in os.listdir(upload_folder)
+                 if os.path.isfile(os.path.join(upload_folder, f))]
+        disk = shutil.disk_usage(upload_folder)
+        return {"count": len(files), "free_bytes": disk.free}
+
+    return _cached_dir_stats('upload', compute)
+
+
+def _thumb_dir_stats() -> dict:
+    """缩略图缓存的文件数与体积，30 秒内复用上次结果（目录不存在视为空）。"""
+    def compute():
+        cache_dir = thumb_cache_dir(current_app.root_path)
+        if not cache_dir.is_dir():
+            raise FileNotFoundError(cache_dir)
+        thumbs = [p for p in cache_dir.iterdir() if p.is_file()]
+        return {"count": len(thumbs), "bytes": sum(p.stat().st_size for p in thumbs)}
+
+    return _cached_dir_stats('thumbs', compute)
 
 
 @health_bp.route('/health')
@@ -48,28 +100,24 @@ def health_check():
             conn.close()
     except Exception as e:
         health['status'] = 'unhealthy'
-        health['checks']['database'] = f'error: {str(e)}'
+        health['checks']['database'] = _safe_error(e)
         logger.error(f'Health check DB error: {e}')
 
     # ── 2. 存储目录 + 磁盘剩余空间 ─────────────────────────────
     try:
-        upload_folder = current_app.config.get('UPLOAD_FOLDER', 'static/photos')
-        if not os.path.exists(upload_folder):
-            health['status'] = 'unhealthy'
-            health['checks']['storage'] = f'error: {upload_folder} not found'
-        else:
-            files = [f for f in os.listdir(upload_folder)
-                     if os.path.isfile(os.path.join(upload_folder, f))]
-            disk = shutil.disk_usage(upload_folder)
-            free_gb = disk.free / (1024 ** 3)
-            storage_status = f'ok ({len(files)} files, {free_gb:.1f} GB free)'
-            # 磁盘剩余不足 500 MB 时降级为 warning
-            if free_gb < 0.5:
-                health['status'] = 'degraded'
-                storage_status = f'warning: low disk ({free_gb:.2f} GB free)'
-            health['checks']['storage'] = storage_status
+        stats = _upload_dir_stats()
+        free_gb = stats["free_bytes"] / (1024 ** 3)
+        storage_status = f'ok ({stats["count"]} files, {free_gb:.1f} GB free)'
+        # 磁盘剩余不足 500 MB 时降级为 warning
+        if free_gb < 0.5:
+            health['status'] = 'degraded'
+            storage_status = f'warning: low disk ({free_gb:.2f} GB free)'
+        health['checks']['storage'] = storage_status
+    except FileNotFoundError:
+        health['status'] = 'unhealthy'
+        health['checks']['storage'] = 'error: upload folder not found'
     except Exception as e:
-        health['checks']['storage'] = f'error: {str(e)}'
+        health['checks']['storage'] = _safe_error(e)
         logger.error(f'Health check storage error: {e}')
 
     # ── 3. 内存照片索引 ─────────────────────────────────────────
@@ -77,7 +125,7 @@ def health_check():
         index_count = PhotoService.get_count()
         health['checks']['photo_index'] = f'ok ({index_count} photos)'
     except Exception as e:
-        health['checks']['photo_index'] = f'error: {str(e)}'
+        health['checks']['photo_index'] = _safe_error(e)
         logger.error(f'Health check index error: {e}')
 
     # ── 4. React 前端构建产物 ───────────────────────────────────
@@ -91,21 +139,18 @@ def health_check():
             health['checks']['frontend_assets'] = 'error: React build missing (static/frame)'
     except Exception as e:
         health['status'] = 'unhealthy'
-        health['checks']['frontend_assets'] = f'error: {str(e)}'
+        health['checks']['frontend_assets'] = _safe_error(e)
         logger.error(f'Health check frontend assets error: {e}')
 
     # ── 5. 运行观测信息 ─────────────────────────────────────────
     # 以下为观测项，取不到只记录、不影响整体健康判定。
     try:
-        cache_dir = Path(current_app.root_path) / 'cache' / 'thumbs'
-        if cache_dir.is_dir():
-            files = [p for p in cache_dir.iterdir() if p.is_file()]
-            total = sum(p.stat().st_size for p in files)
-            health['checks']['thumb_cache'] = f'{len(files)} files, {total / 1048576:.1f} MB'
-        else:
-            health['checks']['thumb_cache'] = 'empty'
+        stats = _thumb_dir_stats()
+        health['checks']['thumb_cache'] = f'{stats["count"]} files, {stats["bytes"] / 1048576:.1f} MB'
+    except FileNotFoundError:
+        health['checks']['thumb_cache'] = 'empty'
     except Exception as e:
-        health['checks']['thumb_cache'] = f'error: {str(e)}'
+        health['checks']['thumb_cache'] = _safe_error(e)
 
     try:
         from services.ai_service import auto_analysis_queue_depth
@@ -115,7 +160,7 @@ def health_check():
             f"exhausted={queue['exhausted']}"
         )
     except Exception as e:
-        health['checks']['ai_queue'] = f'error: {str(e)}'
+        health['checks']['ai_queue'] = _safe_error(e)
 
     status_code = 503 if health['status'] == 'unhealthy' else 200
     return jsonify(health), status_code
@@ -147,4 +192,5 @@ def readiness_check():
             conn.close()
         return jsonify({'status': 'ready'}), 200
     except Exception as e:
-        return jsonify({'status': 'not ready', 'error': str(e)}), 503
+        logger.error(f'Readiness check error: {e}')
+        return jsonify({'status': 'not ready', 'error': type(e).__name__}), 503

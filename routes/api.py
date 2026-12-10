@@ -6,6 +6,7 @@ import json
 import logging
 import os
 import ssl
+import threading
 import time
 import urllib.request
 from datetime import datetime
@@ -25,16 +26,22 @@ api_bp = Blueprint('api', __name__, url_prefix='/api')
 # 天气进程内缓存：多台设备同时唤醒时只出网一次，不让每台都占着线程等 Open-Meteo。
 # TTL 内直接返回缓存；出网失败时保留上一次成功的值并标记 stale，短时失联不显示"暂无数据"。
 WEATHER_TTL_SECONDS = 600
-_weather_cache: dict = {"fetched_at": 0.0, "payload": None}
+# 出网失败后的冷却时间：期间不再重试，直接返回 stale（有旧值）或错误，避免每个请求都阻塞重试
+WEATHER_FAILURE_COOLDOWN_SECONDS = 60
+_weather_cache: dict = {"fetched_at": 0.0, "payload": None, "failed_at": 0.0}
 _weather_fetch_count = 0
+# 多线程同时唤醒时只让一个线程出网，其余等待结果（双重检查加锁）
+_weather_lock = threading.Lock()
 
 
 def reset_weather_cache():
     """清空天气缓存与出网计数（测试与运维手动刷新用）。"""
     global _weather_fetch_count
-    _weather_cache["fetched_at"] = 0.0
-    _weather_cache["payload"] = None
-    _weather_fetch_count = 0
+    with _weather_lock:
+        _weather_cache["fetched_at"] = 0.0
+        _weather_cache["payload"] = None
+        _weather_cache["failed_at"] = 0.0
+        _weather_fetch_count = 0
 
 
 def weather_fetch_count() -> int:
@@ -353,26 +360,55 @@ def weather_config():
     if not config.WEATHER_ENABLED:
         return jsonify({'enabled': False})
 
-    global _weather_fetch_count
-    now = time.time()
-    cached = _weather_cache["payload"]
-    if cached is not None and now - _weather_cache["fetched_at"] < WEATHER_TTL_SECONDS:
-        return jsonify({'enabled': True, **cached})
+    return _weather_response(_resolve_weather())
 
-    try:
+
+def _resolve_weather() -> dict:
+    """取天气并处理缓存：TTL 内命中直接返回，过期则加锁后只让一个线程出网。
+
+    出网失败进入 60 秒冷却：期间不再重试，有旧值返回 stale，没有则返回错误，
+    避免上游故障时每个请求都阻塞 5 秒重试。
+    """
+    global _weather_fetch_count
+
+    snapshot = dict(_weather_cache)
+    if snapshot["payload"] is not None and time.time() - snapshot["fetched_at"] < WEATHER_TTL_SECONDS:
+        return {'enabled': True, **snapshot["payload"]}
+
+    with _weather_lock:
+        # 双重检查：等锁期间其他线程可能已刷新
+        cached = _weather_cache["payload"]
+        now = time.time()
+        if cached is not None and now - _weather_cache["fetched_at"] < WEATHER_TTL_SECONDS:
+            return {'enabled': True, **cached}
+        # 失败冷却期内：不再出网
+        if now - _weather_cache["failed_at"] < WEATHER_FAILURE_COOLDOWN_SECONDS:
+            if cached is not None:
+                return {'enabled': True, **cached, 'stale': True}
+            return {'enabled': True, 'error': '天气服务暂时不可用'}
+
         _weather_fetch_count += 1
-        fresh = _fetch_weather()
+        try:
+            fresh = _fetch_weather()
+        except Exception as e:
+            logger.error(f'Weather API error: {e}')
+            _weather_cache["failed_at"] = now
+            # 出网失败：有上次成功的值就降级返回（stale 标记供前端识别），没有才报错
+            if cached is not None:
+                return {'enabled': True, **cached, 'stale': True}
+            return {'enabled': True, 'error': '天气服务暂时不可用'}
+
         _weather_cache["fetched_at"] = now
         _weather_cache["payload"] = fresh
-        resp = jsonify({'enabled': True, **fresh})
-        resp.headers['Cache-Control'] = 'no-store'
-        return resp
-    except Exception as e:
-        logger.error(f'Weather API error: {e}')
-        # 出网失败：有上次成功的值就降级返回（stale 标记供前端识别），没有才报错
-        if cached is not None:
-            return jsonify({'enabled': True, **cached, 'stale': True})
-        return jsonify({'enabled': True, 'error': '天气服务暂时不可用'})
+        _weather_cache["failed_at"] = 0.0
+        return {'enabled': True, **fresh}
+
+
+def _weather_response(payload: dict):
+    """天气响应统一 no-store：缓存值与降级值也不允许浏览器或中间层再缓存一层。"""
+    resp = jsonify(payload)
+    resp.headers['Cache-Control'] = 'no-store'
+    return resp
 
 
 @api_bp.route('/daily-quote')
