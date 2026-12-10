@@ -23,22 +23,27 @@ class TestRecommendationAlgorithm:
     """V3.0 多频道推荐算法测试"""
 
     @pytest.fixture
-    def app_with_photos(self):
-        """创建带有测试照片的 Flask 应用"""
+    def app_with_photos(self, tmp_path):
+        """创建带有测试照片的 Flask 应用（临时库，启动扫描关闭）"""
         from app import create_app
-        from services.database import get_db_connection, init_database, set_db_file
+        from config import config as app_config
+        from services.database import get_db_connection
         from services.recommendation import set_recommendation_config
 
-        app = create_app()
+        # 覆盖项必须在工厂建应用之前给定：建库与扫描都发生在 create_app 内部
+        saved = {key: getattr(app_config, key) for key in (
+            'UPLOAD_FOLDER', 'DATABASE_FILE', 'METADATA_FILE', 'DESKTOP_PHOTO_FOLDERS',
+            'STARTUP_SCAN', 'AI_AUTO_ANALYZE_INTERVAL',
+        )}
+        app = create_app({
+            'UPLOAD_FOLDER': str(tmp_path / 'uploads'),
+            'DATABASE_FILE': str(tmp_path / 'photos.db'),
+            'METADATA_FILE': str(tmp_path / 'photo_metadata.json'),
+            'DESKTOP_PHOTO_FOLDERS': [],
+            'STARTUP_SCAN': False,
+            'AI_AUTO_ANALYZE_INTERVAL': 0,
+        })
         app.config['TESTING'] = True
-
-        # 创建临时数据库
-        temp_db = tempfile.NamedTemporaryFile(delete=False, suffix='.db')
-        temp_db.close()
-
-        # 设置测试数据库
-        set_db_file(temp_db.name)
-        init_database(temp_db.name)
 
         # 插入测试照片数据（含 v3 字段）
         conn = get_db_connection(timeout=10)
@@ -75,10 +80,11 @@ class TestRecommendationAlgorithm:
         )
 
         with app.test_client() as client:
-            yield client, temp_db.name
+            yield client, app_config.DATABASE_FILE
 
-        # 清理
-        os.unlink(temp_db.name)
+        # 清理：恢复 config 单例，临时库随 tmp_path 回收
+        for key, value in saved.items():
+            setattr(app_config, key, value)
 
     def test_get_photo_returns_photo(self, app_with_photos):
         """获取照片接口返回照片"""

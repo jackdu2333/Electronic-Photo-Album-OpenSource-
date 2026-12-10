@@ -12,6 +12,7 @@ from datetime import timedelta
 from logging.handlers import RotatingFileHandler
 
 from flask import Flask
+from markupsafe import escape
 from werkzeug.exceptions import HTTPException
 
 from auth import auth
@@ -32,14 +33,10 @@ def setup_logging(app: Flask):
     BASE_DIR = os.path.dirname(os.path.abspath(__file__))
     LOG_DIR = os.path.join(BASE_DIR, 'logs')
 
+    # 只在目录不存在时创建；权限用 0775（属主与同组可写）。Docker 里日志目录是挂载卷，
+    # 已存在时不得改动宿主机目录的权限。
     if not os.path.exists(LOG_DIR):
-        os.makedirs(LOG_DIR, exist_ok=True)
-        import stat
-        if os.name == 'posix':
-            try:
-                os.chmod(LOG_DIR, stat.S_IRWXU | stat.S_IRWXG | stat.S_IRWXO)
-            except Exception:
-                pass
+        os.makedirs(LOG_DIR, mode=0o775, exist_ok=True)
 
     try:
         handler = RotatingFileHandler(
@@ -67,12 +64,20 @@ def create_app(config_obj=None):
     应用工厂函数
 
     Args:
-        config_obj: 配置对象（测试环境可传入自定义配置）
+        config_obj: 覆盖项，支持 config.py 的属性名（UPLOAD_FOLDER / DATABASE_FILE /
+            STARTUP_SCAN / AI_AUTO_ANALYZE_INTERVAL 等）。不传则沿用全局 config。
 
     Returns:
         Flask 应用实例
     """
     app = Flask(__name__)
+
+    # 服务层通过模块级全局变量取路径（set_db_file 等），只认 config 单例的属性，
+    # 所以覆盖必须写回同一个对象，而不只是 app.config。
+    overrides = dict(config_obj or {})
+    if overrides:
+        for key, value in overrides.items():
+            setattr(config, key, value)
 
     # --- 基础配置 ---
     app.config['UPLOAD_FOLDER'] = config.UPLOAD_FOLDER
@@ -206,7 +211,8 @@ def create_app(config_obj=None):
         if request.path.startswith('/api/'):
             return jsonify({'error': error.description}), error.code
 
-        return f'<div id="page-error-banner">{error.code} - {error.description}</div>', error.code
+        # description 可能来自请求（如 414 的文案），拼进 HTML 前必须转义
+        return f'<div id="page-error-banner">{error.code} - {escape(error.description)}</div>', error.code
 
     @app.errorhandler(Exception)
     def handle_exception(error):
@@ -230,8 +236,12 @@ def validate_image_mime(file_stream):
     return ImageValidator.validate_mime(file_stream)
 
 
-# 创建应用实例
-app = create_app()
+# 创建应用实例。
+# 测试环境跳过：模块级实例会在 import 时对 config 指向的库做全量扫描并启动后台线程，
+# 而 conftest 要等到夹具阶段才能给出隔离路径，届时真实库已被读写。
+# 测试一律经 create_app(覆盖项) 显式建实例；生产入口（gunicorn app:app、桌面端）不受影响。
+if os.environ.get('PHOTO_FRAME_TESTING') != '1':
+    app = create_app()
 
 if __name__ == '__main__':
     debug_mode = os.environ.get('FLASK_DEBUG', 'false').lower() == 'true'

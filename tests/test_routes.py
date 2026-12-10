@@ -20,11 +20,9 @@ class TestIndexRoute:
     """首页路由测试"""
 
     @pytest.fixture
-    def client(self):
-        """创建 Flask 测试客户端"""
-        from app import create_app
-        app = create_app()
-        app.config['TESTING'] = True
+    def client(self, app_instance):
+        """创建 Flask 测试客户端（应用实例与数据目录由 conftest 隔离）"""
+        app = app_instance
         app.config['WTF_CSRF_ENABLED'] = False
         with app.test_client() as client:
             yield client
@@ -49,11 +47,9 @@ class TestAuthRequired:
     """认证保护的路由测试"""
 
     @pytest.fixture
-    def client(self):
-        """创建 Flask 测试客户端"""
-        from app import create_app
-        app = create_app()
-        app.config['TESTING'] = True
+    def client(self, app_instance):
+        """创建 Flask 测试客户端（应用实例与数据目录由 conftest 隔离）"""
+        app = app_instance
         app.config['WTF_CSRF_ENABLED'] = False
         with app.test_client() as client:
             yield client
@@ -86,11 +82,9 @@ class TestLoginFlow:
     """登录与退出流程测试"""
 
     @pytest.fixture
-    def client(self, monkeypatch):
-        """创建 Flask 测试客户端"""
-        from app import create_app
-        app = create_app()
-        app.config['TESTING'] = True
+    def client(self, app_instance, monkeypatch):
+        """创建 Flask 测试客户端（应用实例与数据目录由 conftest 隔离）"""
+        app = app_instance
         app.config['WTF_CSRF_ENABLED'] = False
         with app.app_context():
             from services.theme_catalog import frame_asset_urls
@@ -166,11 +160,9 @@ class TestMessageAPI:
     """留言板 API 测试"""
 
     @pytest.fixture
-    def client(self):
-        """创建 Flask 测试客户端"""
-        from app import create_app
-        app = create_app()
-        app.config['TESTING'] = True
+    def client(self, app_instance):
+        """创建 Flask 测试客户端（应用实例与数据目录由 conftest 隔离）"""
+        app = app_instance
         app.config['WTF_CSRF_ENABLED'] = False
         with app.test_client() as client:
             yield client
@@ -228,11 +220,9 @@ class TestWeatherAPI:
     """天气 API 测试"""
 
     @pytest.fixture
-    def client(self):
-        """创建 Flask 测试客户端"""
-        from app import create_app
-        app = create_app()
-        app.config['TESTING'] = True
+    def client(self, app_instance):
+        """创建 Flask 测试客户端（应用实例与数据目录由 conftest 隔离）"""
+        app = app_instance
         app.config['WTF_CSRF_ENABLED'] = False
         with app.test_client() as client:
             yield client
@@ -252,11 +242,9 @@ class TestDailyQuoteAPI:
     """每日一言 API 测试"""
 
     @pytest.fixture
-    def client(self):
-        """创建 Flask 测试客户端"""
-        from app import create_app
-        app = create_app()
-        app.config['TESTING'] = True
+    def client(self, app_instance):
+        """创建 Flask 测试客户端（应用实例与数据目录由 conftest 隔离）"""
+        app = app_instance
         app.config['WTF_CSRF_ENABLED'] = False
         with app.test_client() as client:
             yield client
@@ -300,11 +288,9 @@ class TestImageAPI:
     """图片 API 测试"""
 
     @pytest.fixture
-    def client(self):
-        """创建 Flask 测试客户端"""
-        from app import create_app
-        app = create_app()
-        app.config['TESTING'] = True
+    def client(self, app_instance):
+        """创建 Flask 测试客户端（应用实例与数据目录由 conftest 隔离）"""
+        app = app_instance
         app.config['WTF_CSRF_ENABLED'] = False
         with app.test_client() as client:
             yield client
@@ -354,50 +340,35 @@ class TestImageAPI:
 
     def test_update_photo_supports_note_fields(self, client):
         """便签写入当前照片的 SQLite 记录，不再调用旧索引服务。"""
-        import tempfile
-
-        from services.database import init_database, set_db_file
         from services.photo_service import PhotoService
 
-        temp_db = tempfile.NamedTemporaryFile(delete=False, suffix='.db')
-        temp_db.close()
-        try:
-            set_db_file(temp_db.name)
-            init_database(temp_db.name)
-            PhotoService.add_imported_photo('demo.jpg', '2026-03-23', 3, '旅行,家庭', 1.0)
+        PhotoService.add_imported_photo('demo.jpg', '2026-03-23', 3, '旅行,家庭', 1.0)
 
-            response = client.post(
-                '/api/update_photo',
-                json={
-                    'filename': 'demo.jpg',
-                    'date': '2026-03-23',
-                    'tags': '旅行,家庭',
-                    'note_title': '我的标题',
-                    'note_body': '我的正文'
-                },
-                headers={'Authorization': 'Basic YWRtaW46VGVzdFBhc3MxMjMh'}
-            )
+        response = client.post(
+            '/api/update_photo',
+            json={
+                'filename': 'demo.jpg',
+                'date': '2026-03-23',
+                'tags': '旅行,家庭',
+                'note_title': '我的标题',
+                'note_body': '我的正文'
+            },
+            headers={'Authorization': 'Basic YWRtaW46VGVzdFBhc3MxMjMh'}
+        )
 
-            row = PhotoService.find_by_url('demo.jpg')
-            assert response.status_code == 200
-            assert row['note_title'] == '我的标题'
-            assert row['note_body'] == '我的正文'
-            assert row['date'] == '2026-03-23'
-        finally:
-            for suffix in ('', '-wal', '-shm'):
-                path = temp_db.name + suffix
-                if os.path.exists(path):
-                    os.remove(path)
+        row = PhotoService.find_by_url('demo.jpg')
+        assert response.status_code == 200
+        assert row['note_title'] == '我的标题'
+        assert row['note_body'] == '我的正文'
+        assert row['date'] == '2026-03-23'
 
 
 class TestModernCurationStyles:
     """测试新增加的现代策展系列主题 (Style 22, Style 23, Style 24)"""
 
     @pytest.fixture
-    def client(self, monkeypatch):
-        from app import create_app
-        app = create_app()
-        app.config['TESTING'] = True
+    def client(self, app_instance, monkeypatch):
+        app = app_instance
         app.config['WTF_CSRF_ENABLED'] = False
         with app.app_context():
             from services.theme_catalog import frame_asset_urls
@@ -495,13 +466,11 @@ class TestModernCurationStyles:
         )
         assert invalid_res.status_code == 400
 
-    def test_favorite_themes_csrf_protection_and_persistence(self):
+    def test_favorite_themes_csrf_protection_and_persistence(self, app_instance):
         """测试开启 CSRF 保护时，缺少令牌被拦截（400），携带合法令牌成功持久化且刷新后保留"""
         import re
-        from app import create_app
 
-        app = create_app()
-        app.config['TESTING'] = True
+        app = app_instance
         app.config['WTF_CSRF_ENABLED'] = True
         with app.test_client() as client:
             # 1. 获取登录页面提取 meta 标签注入的 CSRF 令牌并登录

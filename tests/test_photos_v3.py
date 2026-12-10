@@ -46,14 +46,15 @@ class TestPhotosV3:
         # 隔离 create_app 启动扫描的数据路径。
         # config 是 import 时固化的单例（.env 值），环境变量对其无效，需直接改属性。
         from config import config as app_config
-        original_config = {
-            'UPLOAD_FOLDER': app_config.UPLOAD_FOLDER,
-            'DATABASE_FILE': app_config.DATABASE_FILE,
-            'METADATA_FILE': app_config.METADATA_FILE,
-        }
+        saved_config = {key: getattr(app_config, key) for key in (
+            'UPLOAD_FOLDER', 'DATABASE_FILE', 'METADATA_FILE', 'DESKTOP_PHOTO_FOLDERS',
+            'STARTUP_SCAN', 'AI_AUTO_ANALYZE_INTERVAL',
+        )}
         app_config.UPLOAD_FOLDER = upload_dir
         app_config.DATABASE_FILE = db_path
         app_config.METADATA_FILE = os.path.join(work, 'photo_metadata.json')
+        app_config.STARTUP_SCAN = False
+        app_config.AI_AUTO_ANALYZE_INTERVAL = 0
         os.environ['UPLOAD_FOLDER'] = upload_dir
         os.environ['DATABASE_FILE'] = db_path
         os.environ['METADATA_FILE'] = os.path.join(work, 'photo_metadata.json')
@@ -85,15 +86,12 @@ class TestPhotosV3:
         with app.test_client() as client:
             yield client, headers, records, Path(app.root_path)
 
-        # 清理临时目录与缩略图缓存，恢复环境变量与 config 单例
-        for key, value in original_config.items():
-            if value is None:
-                os.environ.pop(key, None)
-            else:
-                os.environ[key] = value
-        app_config.UPLOAD_FOLDER = original_config['UPLOAD_FOLDER']
-        app_config.DATABASE_FILE = original_config['DATABASE_FILE']
-        app_config.METADATA_FILE = original_config['METADATA_FILE']
+        # 清理临时目录与缩略图缓存，恢复 config 单例
+        app_config.UPLOAD_FOLDER = saved_config['UPLOAD_FOLDER']
+        app_config.DATABASE_FILE = saved_config['DATABASE_FILE']
+        app_config.METADATA_FILE = saved_config['METADATA_FILE']
+        app_config.STARTUP_SCAN = saved_config['STARTUP_SCAN']
+        app_config.AI_AUTO_ANALYZE_INTERVAL = saved_config['AI_AUTO_ANALYZE_INTERVAL']
         shutil.rmtree(work, ignore_errors=True)
         thumbs = Path(app.root_path) / 'cache' / 'thumbs'
         if thumbs.is_dir():

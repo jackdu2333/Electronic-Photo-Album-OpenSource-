@@ -17,10 +17,20 @@ from pathlib import Path
 # 强制打开启动扫描（本脚本的意义所在），必须在导入 app 之前设置
 os.environ['PHOTO_SCAN_ON_STARTUP'] = 'true'
 
+# 测试模式下 app 模块不创建模块级实例，导入后不会扫描；这里显式建应用，保证扫描一定执行。
+testing_mode = os.environ.get('PHOTO_FRAME_TESTING') == '1'
+if testing_mode:
+    os.environ.pop('PHOTO_FRAME_TESTING', None)
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-# 导入即完成建库与全量扫描（app.py 模块级 create_app()）
-import app  # noqa: F401,E402
+if testing_mode:
+    # 导入即完成建库与全量扫描（create_app 内部按 PHOTO_SCAN_ON_STARTUP 执行）
+    from app import create_app
+    create_app()
+else:
+    # 导入即完成建库与全量扫描（app.py 模块级 create_app()）
+    import app  # noqa: F401,E402
 
 if __name__ == '__main__':
     print('Initial scan complete.')

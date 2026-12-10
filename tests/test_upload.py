@@ -88,24 +88,11 @@ class TestFileUpload:
     """文件上传功能测试（需要 Flask 测试客户端）"""
 
     @pytest.fixture
-    def client(self, tmp_path):
-        """创建 Flask 测试客户端。
+    def client(self, app_instance):
+        """创建 Flask 测试客户端（应用实例与数据目录由 conftest 隔离）"""
+        app_instance.config['WTF_CSRF_ENABLED'] = False
 
-        用应用工厂显式建实例，上传目录用每个用例独立的临时目录：
-        不依赖 import 副作用，用例之间也不互相串数据。
-        """
-        os.environ['FLASK_DEBUG'] = 'true'
-        os.environ['SECRET_KEY'] = 'test-secret-key-for-testing-only-12345'
-        os.environ['ADMIN_USERS'] = 'admin:TestPass123!'
-
-        from app import create_app
-
-        app = create_app()
-        app.config['TESTING'] = True
-        app.config['WTF_CSRF_ENABLED'] = False
-        app.config['UPLOAD_FOLDER'] = str(tmp_path / 'uploads')
-
-        with app.test_client() as client:
+        with app_instance.test_client() as client:
             yield client
 
     def test_upload_requires_auth(self, client):

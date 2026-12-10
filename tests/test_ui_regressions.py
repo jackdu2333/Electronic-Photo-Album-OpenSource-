@@ -14,14 +14,11 @@ def _auth_headers():
     return {"Authorization": f"Basic {token}"}
 
 
-def test_html_404_has_visible_error_banner():
+def test_html_404_has_visible_error_banner(app_instance):
     """非 API 的 404 必须呈现可见错误，而非静默落入首页。"""
-    from app import create_app
+    app_instance.config.update(TESTING=True, WTF_CSRF_ENABLED=False)
 
-    app = create_app()
-    app.config.update(TESTING=True, WTF_CSRF_ENABLED=False)
-
-    response = app.test_client().get("/missing-page", headers=_auth_headers())
+    response = app_instance.test_client().get("/missing-page", headers=_auth_headers())
 
     assert response.status_code == 404
     assert b'id="page-error-banner"' in response.data
