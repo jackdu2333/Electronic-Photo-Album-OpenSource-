@@ -73,7 +73,8 @@ def _rescan_guard(blocking: bool = True):
             try:
                 fcntl.flock(fd, flags)
             except BlockingIOError:
-                raise RescanBusyError("已有另一次扫描正在进行")
+                # 锁被占用是预期中的并发冲突，不是系统故障，无需保留原始异常链
+                raise RescanBusyError("已有另一次扫描正在进行") from None
         yield
     finally:
         if fd is not None:

@@ -118,6 +118,7 @@ def check_remember_lifetime(checks):
     os.environ.setdefault("SECRET_KEY", "e2e-only-secret-key-32chars-minimum")
     os.environ.setdefault("ADMIN_USERS", f"{USERNAME}:{PASSWORD}")
     from datetime import timedelta
+
     from app import create_app
     from auth import auth
     app = create_app()

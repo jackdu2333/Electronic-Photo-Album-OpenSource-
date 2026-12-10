@@ -17,7 +17,11 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from services.thumb_cache import THUMB_MAX_AGE_DAYS, cleanup_stale_thumbs, collect_stale_thumbs  # noqa: E402
+from services.thumb_cache import (  # noqa: E402
+    THUMB_MAX_AGE_DAYS,
+    cleanup_stale_thumbs,
+    collect_stale_thumbs,
+)
 
 
 def main() -> int:

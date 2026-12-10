@@ -120,6 +120,7 @@ def check_weather_cache(session, base, checks):
 def check_thumb_widths(session, base, checks, token):
     # 上传一张足够宽的照片，用于验证档位归一
     from io import BytesIO
+
     from PIL import Image
     buf = BytesIO()
     Image.new("RGB", (1200, 800), (30, 90, 150)).save(buf, format="JPEG")
@@ -147,7 +148,7 @@ def check_thumb_widths(session, base, checks, token):
     monotonic = all(sizes[i] < sizes[i + 1] for i in range(len(sizes) - 1))
     add(checks, "thumb-width-normalized",
         widths == expected and monotonic,
-        f"请求→实际宽度={widths} 字节={dict((k, v[0]) for k, v in observed.items())}（预期档位 {expected}，体积随档位递增={monotonic}）")
+        f"请求→实际宽度={widths} 字节={ {k: v[0] for k, v in observed.items()} }（预期档位 {expected}，体积随档位递增={monotonic}）")
 
 
 def check_thumb_cleanup(checks):
@@ -259,9 +260,16 @@ def check_browser(base, checks, photos):
 
         # ③ 多套主题在新分包下都能渲染出主图
         mounted = {}
+
+        def make_handler(bucket):
+            # 每个主题绑定自己的错误列表，避免闭包迟绑定到循环变量
+            def handler(e):
+                bucket.append(str(e)[:120])
+            return handler
+
         for theme in ("style7", "style13", "style19", "style22"):
             errors = []
-            handler = lambda e: errors.append(str(e)[:120])
+            handler = make_handler(errors)
             page.on("pageerror", handler)
             page.goto(f"{base}/?theme={theme}", wait_until="networkidle", timeout=30000)
             try:
@@ -345,6 +353,7 @@ def main() -> int:
         token = re.search(r'name="csrf-token" content="([^"]+)"', home.text).group(1)
         for i in range(3):
             from io import BytesIO
+
             from PIL import Image
             buf = BytesIO()
             Image.new("RGB", (96, 64), (40 * i, 90, 160)).save(buf, format="JPEG")
