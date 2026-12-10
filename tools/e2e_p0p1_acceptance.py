@@ -27,6 +27,15 @@ ARTIFACT = REPO / "output" / "e2e" / "p0p1-acceptance.json"
 USERNAME = "e2e-admin"
 PASSWORD = "E2ePass123!long-enough"
 
+# 本脚本在进程内 import 项目模块，配置对象在 import 时读取环境变量。必须显式设置而非
+# setdefault：CI 已预设另一组凭据时，取到的会是 CI 的值，与本脚本使用的账号不一致。
+TOOL_ENV = {
+    "SECRET_KEY": "e2e-only-secret-key-32chars-minimum",
+    "ADMIN_USERS": f"{USERNAME}:{PASSWORD}",
+}
+_SAVED_TOOL_ENV = {key: os.environ.get(key) for key in TOOL_ENV}
+os.environ.update(TOOL_ENV)
+
 
 def free_port():
     with socket.socket() as sock:
@@ -115,8 +124,6 @@ def check_remember_lifetime(checks):
     """记住我（permanent）会话按 30 天而非 24 小时校验。"""
     if str(REPO) not in sys.path:
         sys.path.insert(0, str(REPO))
-    os.environ.setdefault("SECRET_KEY", "e2e-only-secret-key-32chars-minimum")
-    os.environ.setdefault("ADMIN_USERS", f"{USERNAME}:{PASSWORD}")
     from datetime import timedelta
 
     from app import create_app
@@ -180,8 +187,6 @@ def check_rescan_lock(checks):
     """进程内互斥：持有锁时非阻塞 rescan 应抛 RescanBusyError。"""
     if str(REPO) not in sys.path:
         sys.path.insert(0, str(REPO))
-    os.environ.setdefault("SECRET_KEY", "e2e-only-secret-key-32chars-minimum")
-    os.environ.setdefault("ADMIN_USERS", f"{USERNAME}:{PASSWORD}")
     from services.photo_service import RescanBusyError, _rescan_guard
     raised = False
     with _rescan_guard(blocking=True):

@@ -305,15 +305,19 @@ def main() -> int:
     base = f"http://127.0.0.1:{port}"
 
     # 本工具在进程内 import 项目模块（缩略图治理），配置对象在 import 时读取环境变量。
+    # 服务子进程由本脚本拉起，凭据必须用脚本自己的账号：此前用 setdefault，
+    # 在 CI（已预设另一组 ADMIN_USERS）下服务端认的是 CI 账号，脚本却用自己的账号
+    # 登录，被重定向到登录页，接口返回 HTML 导致解析失败。
     tool_env = {
         "SECRET_KEY": "e2e-only-secret-key-32chars-minimum",
         "ADMIN_USERS": f"{USERNAME}:{PASSWORD}",
         "FLASK_DEBUG": "false",
     }
     env = os.environ.copy()
-    for key, value in tool_env.items():
-        env.setdefault(key, value)
-        os.environ.setdefault(key, value)
+    env.update(tool_env)
+    # 进程内导入项目模块同样需要这组值；只在本脚本进程内生效，不影响外部环境
+    saved_tool_env = {key: os.environ.get(key) for key in tool_env}
+    os.environ.update(tool_env)
 
     env.update({
         "UPLOAD_FOLDER": str(work / "uploads"),
@@ -373,6 +377,12 @@ def main() -> int:
         except subprocess.TimeoutExpired:
             server.kill()
         stub_server.shutdown()
+        # 恢复本脚本改动过的环境变量，不污染调用方（如 CI 的后续步骤）
+        for key, value in saved_tool_env.items():
+            if value is None:
+                os.environ.pop(key, None)
+            else:
+                os.environ[key] = value
         report["ok"] = bool(checks) and all(item["ok"] for item in checks)
         ARTIFACT.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
     print(ARTIFACT)
