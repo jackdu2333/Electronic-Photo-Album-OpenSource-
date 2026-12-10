@@ -78,6 +78,8 @@ export function useSequenceModel(themeId: string): SequenceModel {
   const photosRef = useRef<PhotoRecord[]>([])
   const indexRef = useRef(0)
   const failRef = useRef(0)
+  // 加载失败后的延迟重试定时器；非空表示已有一个重试在排队
+  const retryTimerRef = useRef<number | null>(null)
   const startedRef = useRef(Date.now())
   const [now, setNow] = useState(() => new Date())
   const [url, setUrl] = useState('')
@@ -126,6 +128,14 @@ export function useSequenceModel(themeId: string): SequenceModel {
     photosRef.current = [...photosRef.current, ...items]
   }
 
+  // 取消排队中的失败重试：切换成功或组件卸载时调用，避免多余的一次切图
+  const cancelPendingRetry = () => {
+    if (retryTimerRef.current !== null) {
+      window.clearTimeout(retryTimerRef.current)
+      retryTimerRef.current = null
+    }
+  }
+
   const show = (index: number) => {
     const photos = photosRef.current
     if (!photos.length) return
@@ -140,6 +150,8 @@ export function useSequenceModel(themeId: string): SequenceModel {
     setPhoto(nextPhoto)
     setLoaded(false)
     setError(false)
+    // 新照片已切换，上一张遗留的失败重试不再需要
+    cancelPendingRetry()
     setUrl(sequenceUrl(nextPhoto))
     if (themeId === 'style20') {
       setJitter(true)
@@ -179,6 +191,8 @@ export function useSequenceModel(themeId: string): SequenceModel {
     return () => window.clearInterval(tick)
   }, [])
 
+  // 序列主题固定 8 秒一张：这是电影字幕式的快节奏，有意不接 SLIDE_DURATION_SECONDS
+  // （该项面向主屏与推荐主题，默认 300 秒）。要调整序列节奏请改这里。
   useEffect(() => {
     const timer = window.setInterval(() => nextRef.current(), 8000)
     return () => window.clearInterval(timer)
@@ -244,6 +258,7 @@ export function useSequenceModel(themeId: string): SequenceModel {
       window.clearInterval(memoTimer)
       window.clearInterval(weatherTimer)
       document.removeEventListener('visibilitychange', onVisible)
+      cancelPendingRetry()
       if (window.nextImage === callNext) delete window.nextImage
       if (window.prevImage === callPrev) delete window.prevImage
     }
@@ -290,7 +305,14 @@ export function useSequenceModel(themeId: string): SequenceModel {
     markError: () => {
       failRef.current += 1
       setError(true)
-      if (failRef.current < photosRef.current.length) nextRef.current()
+      // 加载失败不要立刻跳下一张：断网时会同步连续触发，瞬间把已加载的列表全部刷穿。
+      // 延迟 1.5 秒再试，且同一时刻只排一个重试。
+      if (failRef.current < photosRef.current.length && retryTimerRef.current === null) {
+        retryTimerRef.current = window.setTimeout(() => {
+          retryTimerRef.current = null
+          nextRef.current()
+        }, 1500)
+      }
     },
   }
 }

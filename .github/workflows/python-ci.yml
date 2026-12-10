@@ -94,6 +94,7 @@ jobs:
         run: |
           python tools/e2e_frame_contracts.py
           python tools/e2e_deploy_regression.py
+          python tools/e2e_p2_acceptance.py
 
       - name: Upload E2E reports
         if: always()

@@ -321,17 +321,6 @@ class EnhancedAuth(BasicAuth):
 
         return False
 
-    def get_current_user(self) -> Optional[str]:
-        """获取当前登录用户名"""
-        if session.get('_auth_ok'):
-            return session.get('_username')
-
-        auth = request.authorization
-        if auth and auth.username in self._users:
-            return auth.username
-
-        return None
-
     def is_authenticated(self) -> bool:
         """检查是否已认证"""
         return self.authenticate()

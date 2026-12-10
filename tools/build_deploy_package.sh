@@ -43,7 +43,9 @@ echo "    ✓ manifest.json 与 index 入口产物就绪"
 
 echo "==> [3/4] 打包交付物（含 static/frame，排除数据/密钥/依赖）"
 # 交付包只含运行所需代码与前端产物；照片、数据库、密钥、日志、虚拟环境一律排除。
-tar --disable-copyfile \
+# COPYFILE_DISABLE 是 macOS 与 GNU tar 通吃的写法：macOS 上不把扩展属性打成 ._ 文件，
+# 在 Linux 上只是个被忽略的环境变量（`--disable-copyfile` 是 BSD tar 专属，GNU tar 会报错）。
+COPYFILE_DISABLE=1 tar \
     --exclude='.git' \
     --exclude='venv' --exclude='.venv' \
     --exclude='frontend/node_modules' --exclude='desktop/node_modules' \
